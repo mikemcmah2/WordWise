@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>WordWise</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="WordWise">
+<meta name="theme-color" content="#4A2168">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --plum:#4A2168; --plum-dark:#331349; --plum-light:#6b3690;
+    --citrine:#D4E157; --citrine-dark:#AFC233;
+    --cream:#FBF8F2; --ink:#2A1A38; --muted:#8a7d97;
+    --green:#3FAE5C; --green-dark:#2E8B47;
+    --red:#E5484D; --red-dark:#C13438;
+    --card:#ffffff; --radius:18px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+  html,body{margin:0; padding:0; min-height:100%; background:var(--cream); color:var(--ink);
+    font-family:'Nunito',-apple-system,"Segoe UI",sans-serif; overscroll-behavior:none;}
+  h1,h2,h3,.display{font-family:'Fredoka','Nunito',sans-serif;}
+  button{font-family:inherit; cursor:pointer;}
+  .screen{display:none; min-height:100vh; flex-direction:column; align-items:center;}
+  .screen.active{display:flex;}
+
+  #nav{background:var(--plum); color:#fff; display:flex; align-items:center; justify-content:space-between;
+    padding:12px 16px; box-shadow:0 2px 10px rgba(0,0,0,0.15); position:sticky; top:0; z-index:50;}
+  #nav .logo{font-size:20px; font-weight:700; letter-spacing:-0.02em; display:flex; align-items:center; gap:8px;}
+  #nav .logo .x{color:var(--citrine);}
+  #nav .right{display:flex; gap:8px; align-items:center;}
+  .pill{border:1.5px solid rgba(255,255,255,0.4); background:transparent; color:#fff; padding:6px 14px;
+    border-radius:999px; font-size:13px; font-weight:600; transition:all .15s ease;}
+  .pill:hover{background:rgba(255,255,255,0.12);}
+  .pill.solid{background:var(--citrine); border-color:var(--citrine); color:var(--plum-dark);}
+  .pill.solid:hover{background:var(--citrine-dark);}
+  #nav .who{font-size:13px; opacity:0.85; margin-right:2px;}
+
+  .wrap{flex:1; display:flex; flex-direction:column; align-items:center; padding:28px 18px 60px; width:100%;}
+  .card{background:var(--card); border-radius:var(--radius); padding:28px 24px; box-shadow:0 4px 20px rgba(74,33,104,0.08);
+    width:100%; max-width:520px;}
+  .title-lg{font-size:32px; font-weight:700; color:var(--plum); margin:0 0 6px; text-align:center;}
+  .title-lg .x{color:var(--citrine-dark);}
+  .subtitle{text-align:center; color:var(--muted); font-size:15px; margin:0 0 24px; font-weight:600;}
+  .btn{display:block; width:100%; border:none; border-radius:14px; padding:15px 20px; font-size:17px; font-weight:700;
+    color:#fff; background:var(--plum); transition:transform .1s ease, box-shadow .15s ease; margin-bottom:10px;}
+  .btn:active{transform:scale(0.97);}
+  .btn.citrine{background:var(--citrine); color:var(--plum-dark);}
+  .btn.citrine:disabled{background:#e8e4d8; color:#b3aca0; cursor:not-allowed;}
+  .btn.ghost{background:transparent; color:var(--plum); border:2px solid var(--plum);}
+  .btn.small{padding:10px 16px; font-size:14px; width:auto; display:inline-block; margin:0;}
+  .btn.locked{opacity:0.5; pointer-events:none;}
+
+  input[type=text]{width:100%; padding:14px 16px; font-size:17px; border-radius:12px; border:2px solid #e6e0ee;
+    outline:none; margin-bottom:14px; font-family:inherit; font-weight:600; color:var(--ink);}
+  input[type=text]:focus{border-color:var(--plum-light);}
+  select{width:100%; margin-top:14px; padding:14px 16px; font-size:16px; font-weight:700; color:var(--plum);
+    background:#f2eef8; border:2px solid transparent; border-radius:12px; font-family:inherit;}
+  select:focus{border-color:var(--plum-light); outline:none;}
+  .divider-text{text-align:center; color:var(--muted); font-size:13px; font-weight:700; margin:22px 0 4px;
+    text-transform:uppercase; letter-spacing:0.04em;}
+
+  .grid-2{display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin:6px 0 18px;}
+  .grid-3{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:6px 0 18px;}
+  .level-scroll{max-height:52vh; overflow-y:auto; margin:6px 0 18px; border-radius:14px;
+    background:#f8f6fc; -webkit-overflow-scrolling:touch; scroll-behavior:smooth;}
+  .level-row{display:flex; align-items:center; justify-content:space-between; padding:14px 18px;
+    border-bottom:1px solid #ece7f4; font-weight:700; color:var(--plum); font-size:16px;}
+  .level-row:last-child{border-bottom:none;}
+  .level-row .lv-status{font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase;}
+  .level-row.done{background:#e6f6ea;}
+  .level-row.done .lv-status{color:var(--green-dark);}
+  .level-row.next{background:var(--citrine); box-shadow:inset 0 0 0 2px var(--citrine-dark);}
+  .level-row.next .lv-status{color:var(--plum-dark);}
+  .opt-btn{background:#f2eef8; border:2px solid transparent; border-radius:14px; padding:16px 8px; font-size:16px;
+    font-weight:700; color:var(--plum); text-align:center;}
+  .opt-btn .sub{display:block; font-size:11px; font-weight:700; color:var(--muted); margin-top:4px; text-transform:uppercase;}
+  .opt-btn.next{background:var(--citrine); border-color:var(--citrine-dark); color:var(--plum-dark); box-shadow:0 0 0 3px rgba(212,225,87,0.35);}
+  .opt-btn.done{background:#e6f6ea; color:var(--green-dark);}
+  .opt-btn.done .sub{color:var(--green-dark);}
+
+  .empty-state{text-align:center; color:var(--muted); font-weight:700; padding:20px 0;}
+
+  /* ---- word list manage ---- */
+  .word-chip{display:inline-flex; align-items:center; gap:8px; background:#f2eef8; border-radius:999px;
+    padding:8px 14px; font-weight:700; color:var(--plum); font-size:14px; margin:4px;}
+  .word-chip button{background:none; border:none; color:var(--red); font-weight:900; font-size:15px; line-height:1;}
+  .chip-wrap{display:flex; flex-wrap:wrap; margin:10px 0 18px; min-height:20px;}
+
+  /* ---- gameplay ---- */
+  #play-wrap{max-width:640px; width:100%; padding:12px 12px 40px;}
+  .status-row{display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; padding:0 4px;}
+  .status-chip{background:#fff; border-radius:12px; padding:8px 14px; font-weight:800; color:var(--plum); font-size:14px;
+    box-shadow:0 2px 8px rgba(74,33,104,0.08);}
+  .play-card{background:#fff; border-radius:var(--radius); box-shadow:0 4px 20px rgba(74,33,104,0.08);
+    padding:40px 24px; min-height:340px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;}
+  .big-word{font-family:'Fredoka',sans-serif; font-size:52px; font-weight:700; color:var(--plum); margin:0 0 14px; word-break:break-word;}
+  .phonetic{font-size:16px; color:var(--plum-light); font-weight:700; margin:0 0 10px; font-style:italic;}
+  .definition{font-size:17px; color:var(--ink); font-weight:600; max-width:440px; margin:0 0 6px; min-height:24px;}
+  .hint{font-size:13px; color:var(--muted); font-weight:700; margin-top:14px;}
+  .speaker-btn{background:var(--citrine); border:none; border-radius:999px; width:52px; height:52px; font-size:22px;
+    margin-top:16px; box-shadow:0 2px 8px rgba(0,0,0,0.1);}
+
+  .boxes-row{display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin:18px 0 8px;}
+  .letter-box{width:44px; height:54px; border-radius:10px; border:3px solid #e6e0ee; background:#f8f6fc;
+    display:flex; align-items:center; justify-content:center; font-size:26px; font-weight:800; color:var(--plum);
+    transition:all .12s ease;}
+  .letter-box.correct{background:#fff; border-color:var(--green); color:var(--green-dark);}
+  .letter-box.wrong{background:var(--red); border-color:var(--red-dark); color:#fff; animation:shake .3s;}
+  @keyframes shake{0%,100%{transform:translateX(0);} 25%{transform:translateX(-4px);} 75%{transform:translateX(4px);}}
+  #spell-hidden-input{position:absolute; opacity:0; height:0; width:0; pointer-events:none;}
+
+  .result-actions.locked button{opacity:0.5; pointer-events:none;}
+  .best-pin{background:#f2eef8; border-radius:12px; padding:10px 14px; font-weight:800; color:var(--plum); font-size:14px; margin-bottom:10px;}
+  .session-row{display:flex; justify-content:space-between; padding:9px 0; border-bottom:1px solid #f0ecf5; font-size:14px; font-weight:700; color:var(--ink);}
+  .session-row .nums{color:var(--muted); font-weight:700;}
+  .user-card{background:#fff; border-radius:16px; box-shadow:0 4px 20px rgba(74,33,104,0.06); overflow:hidden;}
+  .lb-table{width:100%; border-collapse:collapse; font-size:14px;}
+  .lb-table th{text-align:left; color:var(--muted); font-size:12px; text-transform:uppercase; padding:6px 8px;}
+  .lb-table td{padding:8px; border-top:1px solid #f0ecf5; font-weight:700;}
+  .link-btn{background:none; border:none; color:var(--plum-light); font-weight:700; font-size:13px; text-decoration:underline;}
+</style>
+</head>
+<body>
+
+<div id="nav">
+  <div class="logo"><span class="x">Word</span>Wise</div>
+  <div class="right">
+    <span class="who" id="nav-who"></span>
+    <button class="pill" id="nav-history">History</button>
+    <button class="pill solid" id="nav-switch">Switch</button>
+  </div>
+</div>
+
+<!-- NAME -->
+<div class="screen active" id="screen-name">
+  <div class="wrap">
+    <div class="card">
+      <h1 class="title-lg">Word<span class="x">Wise</span></h1>
+      <p class="subtitle">Reading &amp; spelling practice</p>
+      <input type="text" id="name-input" placeholder="Type your name">
+      <button class="btn citrine" id="name-continue-btn" disabled>Let's go</button>
+      <div id="saved-names-block" style="display:none;">
+        <div class="divider-text">or pick a returning player</div>
+        <select id="saved-names-select"></select>
+        <button class="btn ghost" id="saved-names-btn" style="margin-top:12px;">Continue as selected</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SOURCE: grade or custom -->
+<div class="screen" id="screen-source">
+  <div class="wrap">
+    <div class="card">
+      <h2 class="title-lg" style="font-size:26px;">Pick a word list</h2>
+      <p class="subtitle">Choose a grade, or use your own words</p>
+      <div class="grid-3" id="grade-grid"></div>
+      <button class="btn ghost" id="custom-words-btn">✏️ My Own Words</button>
+    </div>
+  </div>
+</div>
+
+<!-- CUSTOM WORD MANAGE -->
+<div class="screen" id="screen-custom-manage">
+  <div class="wrap">
+    <div class="card">
+      <h2 class="title-lg" style="font-size:26px;">My Own Words</h2>
+      <p class="subtitle">Add words to build your own list</p>
+      <input type="text" id="custom-word-input" placeholder="Type a word, then Add">
+      <button class="btn citrine" id="custom-word-add-btn">Add Word</button>
+      <div class="chip-wrap" id="custom-word-chips"></div>
+      <button class="btn" id="custom-continue-btn">Continue to Levels</button>
+      <button class="btn ghost" id="custom-back-btn">Back</button>
+    </div>
+  </div>
+</div>
+
+<!-- LEVEL PICKER -->
+<div class="screen" id="screen-level">
+  <div class="wrap">
+    <div class="card">
+      <h2 class="title-lg" style="font-size:26px;" id="level-title">Levels</h2>
+      <p class="subtitle" id="level-subtitle"></p>
+      <p class="hint" id="level-prefetch-status" style="text-align:center; margin:-14px 0 14px;"></p>
+      <div class="level-scroll" id="level-grid"></div>
+      <button class="btn ghost" id="level-back-btn">Back</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODE PICKER -->
+<div class="screen" id="screen-mode">
+  <div class="wrap">
+    <div class="card">
+      <h2 class="title-lg" style="font-size:26px;" id="mode-title">Choose a Mode</h2>
+      <p class="subtitle" id="mode-subtitle"></p>
+      <button class="btn citrine" id="mode-reading-btn">📖 Reading Mode</button>
+      <button class="btn citrine" id="mode-spelling-btn">🔤 Spelling Mode</button>
+      <button class="btn ghost" id="mode-back-btn">Back to Levels</button>
+    </div>
+  </div>
+</div>
+
+<!-- READING GAMEPLAY -->
+<div class="screen" id="screen-reading">
+  <div class="wrap" id="play-wrap">
+    <div class="status-row">
+      <div class="status-chip" id="reading-progress-chip">Word 1 / 10</div>
+      <div class="status-chip" id="reading-level-chip"></div>
+    </div>
+    <div class="play-card">
+      <div class="big-word" id="reading-word">word</div>
+      <div class="phonetic" id="reading-phonetic">/wɜːrd/</div>
+      <div class="definition" id="reading-definition">Loading definition…</div>
+      <button class="speaker-btn" id="reading-speak-btn">🔊</button>
+      <div class="hint" id="reading-hint">Read it out loud…</div>
+    </div>
+  </div>
+</div>
+
+<!-- SPELLING GAMEPLAY -->
+<div class="screen" id="screen-spelling">
+  <div class="wrap" id="play-wrap-spell">
+    <div class="status-row">
+      <div class="status-chip" id="spelling-progress-chip">Word 1 / 10</div>
+      <div class="status-chip" id="spelling-correct-chip">✓ 0</div>
+    </div>
+    <div class="play-card">
+      <button class="speaker-btn" id="spelling-speak-btn">🔊</button>
+      <div class="hint" style="margin-top:10px;">Tap 🔊 to hear the word again</div>
+      <div class="boxes-row" id="spelling-boxes"></div>
+      <div class="phonetic" id="spelling-phonetic" style="margin-top:10px;"></div>
+      <div class="definition" id="spelling-definition"></div>
+      <input type="text" id="spell-hidden-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+    </div>
+    <button class="btn ghost" id="spelling-restart-btn" style="margin-top:16px; max-width:200px;">Restart Level</button>
+  </div>
+</div>
+
+<!-- RESULTS -->
+<div class="screen" id="screen-results">
+  <div class="wrap">
+    <div class="card">
+      <h2 class="title-lg" style="font-size:28px;" id="results-title">Nice work!</h2>
+      <p class="subtitle" id="results-subtitle"></p>
+      <div class="result-actions" id="results-actions">
+        <button class="btn citrine" id="results-again-btn">Play Again</button>
+        <button class="btn citrine" id="results-nextlevel-btn">Next Level →</button>
+        <button class="btn" id="results-switchmode-btn">Switch to Spelling Mode</button>
+        <button class="btn ghost" id="results-levels-btn">Back to Levels</button>
+        <button class="btn ghost" id="results-newplayer-btn">New Player</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- HISTORY -->
+<div class="screen" id="screen-history">
+  <div class="wrap">
+    <div class="card">
+      <h2 class="title-lg" style="font-size:26px;">History</h2>
+      <select id="history-player-select"></select>
+      <div id="history-detail"></div>
+      <button class="btn ghost" id="history-back-btn" style="margin-top:16px;">Back</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================= WORD LISTS ================= */
+const GRADE4_WORDS = ["to", "gas", "new", "tax", "too", "two", "bare", "base", "bear", "blew", "blue", "boil", "cell", "core", "cost", "cube", "dark", "dear", "deep", "deer", "fair", "fall", "fear", "form", "free", "fuel", "glad", "gram", "grow", "hear", "here", "hole", "hour", "huge", "knew", "made", "maid", "mass", "meat", "meet", "melt", "moon", "prey", "soil", "star", "tail", "tale", "tide", "vast", "vein", "wise", "wolf", "wood", "your", "angle", "argue", "birth", "board", "brake", "break", "brief", "broad", "cause", "chief", "clear", "cloud", "count", "crust", "doubt", "eagle", "flour", "force", "front", "giant", "graph", "group", "guess", "guide", "issue", "mayor", "moose", "peace", "piece", "plain", "plane", "proud", "right", "scale", "shark", "skunk", "sloth", "their", "there", "threw", "trade", "tribe", "whole", "would", "write", "beyond", "bright", "chance", "choice", "course", "coyote", "create", "degree", "double", "fierce", "freeze", "friend", "gentle", "ground", "height", "humble", "length", "source", "sprout", "tissue", "turtle", "voyage", "ally", "area", "atom", "axis", "idea", "jury", "lava", "drought", "through", "adapt", "alone", "along", "array", "aside", "avoid", "aware", "baker", "begin", "below", "camel", "cargo", "cobra", "cover", "digit", "dozen", "eager", "equal", "event", "exact", "exist", "extra", "final", "heavy", "honor", "human", "hyena", "ideal", "image", "koala", "larva", "lever", "liter", "llama", "meter", "ocean", "orbit", "otter", "panda", "repay", "rigid", "ruler", "rural", "solar", "solid", "tally", "tiger", "urban", "vapor", "vivid", "weary", "triangle", "across", "addend", "admire", "almost", "amount", "answer", "appear", "arrive", "artist", "assist", "assume", "attach", "attend", "author", "badger", "barber", "beauty", "become", "before", "behind", "belong", "beside", "borrow", "bottom", "carbon", "center", "clever", "common", "custom", "damage", "debate", "decide", "defend", "define", "desert", "design", "detail", "detect", "differ", "digest", "divide", "during", "effect", "effort", "either", "empire", "enable", "endure", "engage", "enough", "ensure", "entire", "except", "expand", "expect", "export", "factor", "falcon", "famous", "farmer", "figure", "flower", "follow", "forget", "fossil", "future", "gently", "govern", "happen", "harbor", "import", "indeed", "itself", "jaguar", "joyful", "lawyer", "legend", "liquid", "lizard", "magnet", "mammal", "matter", "median", "meteor", "motion", "nation", "nectar", "obtuse", "parrot", "planet", "pollen", "prepay", "pulley", "python", "radius", "refill", "region", "reheat", "reload", "rename", "replay", "reread", "rotate", "senate", "shadow", "slowly", "suburb", "sunset", "tailor", "toucan", "treaty", "unable", "unfair", "unfold", "unique", "unkind", "unlock", "unplug", "unwrap", "valley", "vertex", "volume", "walrus", "weasel", "wicked", "wombat", "achieve", "ancient", "anxious", "arrange", "article", "athlete", "attempt", "beneath", "boiling", "builder", "butcher", "captain", "capture", "central", "certain", "cheetah", "circuit", "climate", "combine", "compare", "compass", "compete", "compose", "conduct", "confuse", "connect", "consult", "contact", "contain", "control", "correct", "culture", "cupcake", "curious", "current", "dentist", "diagram", "discuss", "dislike", "dismiss", "dolphin", "eclipse", "envious", "example", "explain", "explore", "express", "extinct", "eyeball", "fearful", "feature", "fitness", "foolish", "foreign", "forward", "fragile", "frantic", "furious", "giraffe", "glacier", "harmful", "harvest", "helpful", "hundred", "igneous", "illness", "immense", "improve", "include", "instead", "inverse", "involve", "jealous", "journey", "leopard", "mailbox", "massive", "migrate", "mislead", "mistake", "mixture", "movable", "nervous", "network", "nonstop", "nucleus", "obvious", "ostrich", "outside", "painful", "painter", "pancake", "panther", "patriot", "payment", "peacock", "penguin", "percent", "perfect", "pilgrim", "pioneer", "plateau", "playful", "plumber", "popcorn", "precise", "predict", "prepare", "prevent", "preview", "product", "puzzled", "quickly", "quietly", "raccoon", "rainbow", "rebuild", "recycle", "reflect", "reorder", "reptile", "restart", "restful", "revolve", "rewrite", "rhombus", "sadness", "sandbox", "seaweed", "sincere", "snowman", "species", "sunrise", "surgeon", "surplus", "terrain", "vulture", "weather", "whether", "worried", "although", "announce", "approach", "assemble", "backpack", "backyard", "bookcase", "campfire", "cautious", "cheerful", "commerce", "complain", "complete", "compound", "conclude", "condense", "congress", "continue", "convince", "cookbook", "darkness", "daydream", "daylight", "describe", "disagree", "dissolve", "distance", "distrust", "doghouse", "doorbell", "doubtful", "exchange", "fairness", "faithful", "fearless", "flexible", "football", "fraction", "friction", "frontier", "glorious", "goodness", "gorgeous", "harmless", "headache", "helpless", "horrible", "increase", "judgment", "keyboard", "kindness", "landform", "lunchbox", "merchant", "midpoint", "misjudge", "misplace", "mistrust", "moisture", "mongoose", "multiple", "nonsense", "nutrient", "outfield", "painless", "particle", "precious", "pressure", "province", "quotient", "raincoat", "reappear", "resource", "rounding", "sailboat", "scorpion", "sculptor", "seahorse", "seashell", "sequence", "sickness", "skillful", "softness", "splendid", "squirrel", "starfish", "stubborn", "subtract", "teammate", "thankful", "truthful", "upstairs", "valuable", "variable", "washable", "watchful", "weakness", "wildlife", "windmill", "workable", "colony", "editor", "energy", "galaxy", "oxygen", "useful", "agreeable", "birdhouse", "bookshelf", "breakable", "breakfast", "brilliant", "cardboard", "challenge", "classmate", "classroom", "construct", "enjoyable", "footprint", "freshness", "greatness", "handshake", "hundredth", "moonlight", "nightmare", "rectangle", "roughness", "scientist", "snowflake", "stillness", "thickness", "treatment", "analyze", "another", "average", "bravely", "buffalo", "capital", "careful", "cavalry", "century", "citizen", "decimal", "density", "develop", "disobey", "divisor", "elegant", "element", "equator", "erosion", "examine", "exhibit", "finally", "forever", "formula", "general", "gorilla", "gravity", "habitat", "hexagon", "history", "hopeful", "however", "imagine", "integer", "janitor", "ladybug", "liberty", "maximum", "militia", "mineral", "minimum", "octagon", "octopus", "officer", "pelican", "polygon", "poverty", "slavery", "society", "tornado", "uncover", "unequal", "unhappy", "unusual", "useless", "volcano", "brightness", "chimpanzee", "downstairs", "earthquake", "lighthouse", "playground", "thoughtful", "toothbrush", "wheelchair", "wristwatch", "actually", "addition", "ancestor", "antelope", "argument", "artifact", "bacteria", "baseball", "boundary", "careless", "chemical", "colorful", "consider", "decision", "decorate", "delicate", "designer", "diameter", "director", "discover", "disorder", "dividend", "division", "driveway", "election", "elephant", "engineer", "enormous", "equation", "estimate", "evaluate", "evidence", "explorer", "fabulous", "familiar", "flamingo", "gardener", "generous", "geometry", "gigantic", "graceful", "grateful", "hedgehog", "heritage", "homework", "honestly", "hopeless", "indicate", "industry", "interest", "interval", "inventor", "joyfully", "kangaroo", "kilogram", "latitude", "likeness", "magnetic", "mechanic", "molecule", "monument", "movement", "multiply", "musician", "navigate", "negative", "notebook", "omnivore", "organism", "parallel", "peaceful", "peculiar", "pentagon", "petition", "positive", "powerful", "predator", "reporter", "republic", "sediment", "skeleton", "symmetry", "tasteful", "terrific", "tropical", "vacation", "vertical", "wasteful", "thoughtless", "agreement", "algorithm", "architect", "astronaut", "attention", "available", "biologist", "blueberry", "calculate", "carnivore", "carpenter", "celebrate", "colorless", "conductor", "confident", "continent", "cooperate", "crocodile", "dangerous", "decompose", "delighted", "detective", "determine", "difficult", "digestion", "dimension", "direction", "disappear", "dishonest", "encourage", "enjoyment", "equipment", "establish", "exhausted", "fantastic", "favorable", "fireplace", "fireworks", "forgetful", "geologist", "happiness", "herbivore", "hilarious", "honorable", "horseback", "hurricane", "immediate", "immigrant", "important", "invention", "librarian", "lifeguard", "longitude", "marvelous", "migration", "misbehave", "miserable", "negotiate", "newspaper", "ordinance", "overboard", "patiently", "pollinate", "pollution", "porcupine", "powerless", "president", "professor", "readiness", "rebellion", "reconnect", "remainder", "reservoir", "satellite", "scarecrow", "selection", "situation", "sovereign", "spaceship", "statement", "sunflower", "telescope", "tradition", "trapezoid", "uncertain", "vibration", "wallpaper", "waterfall", "wonderful", "zookeeper", "economy", "appreciate", "atmosphere", "basketball", "believable", "cheerfully", "collection", "connection", "coordinate", "correction", "correspond", "delightful", "department", "dependable", "difference", "discomfort", "disconnect", "disrespect", "distribute", "employment", "experience", "expression", "forgivable", "government", "importance", "impossible", "incredible", "instrument", "journalist", "meaningful", "microscope", "motorcycle", "mysterious", "nonfiction", "noticeable", "pharmacist", "plantation", "precaution", "protection", "protractor", "punishment", "reasonable", "reflection", "remarkable", "respectful", "settlement", "skateboard", "strawberry", "successful", "suspicious", "thankfully", "tremendous", "truthfully", "vertebrate", "weathering", "wilderness", "actively", "capacity", "humidity", "identify", "majority", "chlorophyll", "comfortable", "demonstrate", "description", "fingerprint", "grandfather", "grandmother", "grasshopper", "selfishness", "seriousness", "translation", "underground", "willingness", "alligator", "armadillo", "awareness", "carefully", "community", "democracy", "ecosystem", "education", "evaporate", "generally", "generator", "insulator", "kilometer", "numerator", "operation", "orangutan", "peninsula", "perimeter", "tarantula", "territory", "tributary", "mispronounce", "thoughtfully", "thunderstorm", "centimeter", "decoration", "equivalent", "especially", "excitement", "expedition", "experiment", "gracefully", "hesitation", "horizontal", "hypothesis", "individual", "irrigation", "loneliness", "management", "milliliter", "millimeter", "occupation", "peacefully", "population", "prosperity", "retirement", "revolution", "rhinoceros", "ridiculous", "salamander", "achievement", "agriculture", "arrangement", "celebration", "communicate", "development", "electrician", "environment", "explanation", "firefighter", "forgiveness", "improvement", "information", "involvement", "magnificent", "measurement", "preparation", "replacement", "requirement", "spectacular", "temperature", "thermometer", "everybody", "cheeseburger", "constitution", "disagreement", "illustration", "independence", "introduction", "invertebrate", "photographer", "proclamation", "respectfully", "successfully", "inequality", "circumference", "entertainment", "misunderstand", "uncomfortable", "denominator", "electricity", "evaporation", "examination", "imagination", "probability", "transportation", "civilization", "hippopotamus", "organization", "veterinarian", "communication"];
+const WORD_LISTS = {
+  K: "a and away big blue can come down find for funny go help here I in is it jump little look make me my not one play red run said see the three to two up we where yellow you".split(" "),
+  "1": "all am are at ate be black brown but came did do eat four get good have he into like must new no now on our out please pretty ran ride saw say she so soon that there they this too under want was well went what white who will with yes".split(" "),
+  "2": "after again an any as ask by could every fly from give going had has her him his how just know let live may of old once open over put round some stop take thank them then think walk were when".split(" "),
+  "3": "always around because been before best both buy call cold does dont fast first five found gave goes green its made many off or pull read right sing sit sleep tell their these those upon us use very wash which why wish work would write your".split(" "),
+  "4": GRADE4_WORDS,
+  "5": "absence achieve actual adventure agriculture ancient apparent appreciate approach article athlete attitude average balance barrier benefit calendar campaign capture category ceiling century challenge character circuit climate collapse column combine command communicate community compare competition complete concern conclude condition conference confidence conflict congratulate connect consider consist continue contribute convince correspond courage".split(" "),
+  "6": "abandon abbreviate absolute abundant accompany accomplish accurate acquire adequate adjacent advocate aggravate allegiance ambiguous amendment anticipate apparatus arbitrary articulate assemble assumption attribute authentic autonomy boundary bureaucracy catastrophe circumstance coherent coincide colleague commemorate commence compatible compensate comprehend comprehensive conceive conscience consecutive consequence considerable consolidate constitute contemporary controversy convention correlation credible criteria".split(" "),
+  "7": "abolish abstract accommodate accountability accumulate adamant adversity aesthetic affiliate alleviate ambivalent anomaly anticipate apathetic arbitrate articulate assimilate atrocity augment autonomous benevolent bureaucratic candid capitalize catalyst chronology coincidental comprehension conducive configuration conglomerate connotation consecutive contemplate contentious contingency controversial conventional correlate credibility cumulative deteriorate deviate diligent discrepancy disseminate divergent dynamic elaborate empirical".split(" "),
+  "8": "abrogate acquiesce aberration abscond abstain acumen adherent admonish aggregate allegory altruism ambiguity ameliorate anachronism analogous anomalous antagonist antithesis apathy apprehensive arbitrary articulate ascertain assiduous audacious austere autonomy benevolence bombastic cacophony candor capricious censure coalesce cognizant coherent complacent conciliatory conducive conflagration congenial connotation consensus contrite conundrum convoluted credulity cryptic cursory deference".split(" ")
+};
+const GRADE_LABELS = {K:"Kindergarten","1":"Grade 1","2":"Grade 2","3":"Grade 3","4":"Grade 4","5":"Grade 5","6":"Grade 6","7":"Grade 7","8":"Grade 8"};
+const GRADE_ORDER = ["K","1","2","3","4","5","6","7","8"];
+
+/* ================= STORAGE ================= */
+const DATA_KEY = "wordwise_data_v1";
+const DEFS_KEY = "wordwise_worddefs_v1";
+
+function loadData(){
+  try{ return JSON.parse(localStorage.getItem(DATA_KEY)) || {users:{}}; }
+  catch(e){ return {users:{}}; }
+}
+function saveData(d){ localStorage.setItem(DATA_KEY, JSON.stringify(d)); }
+function loadDefsCache(){
+  try{ return JSON.parse(localStorage.getItem(DEFS_KEY)) || {}; }
+  catch(e){ return {}; }
+}
+function saveDefsCache(c){ localStorage.setItem(DEFS_KEY, JSON.stringify(c)); }
+
+function ensureUser(data, name){
+  if(!data.users[name]){
+    data.users[name] = {
+      progress: {},       // key: `${source}_${mode}` -> {passed:[levelNums]}
+      customWords: [],    // [{word, definition, phonetic, manual}]
+      stats: { reading:{wordsShown:0}, spelling:{wordsCorrect:0, wordsTotal:0} },
+      timeLog: []
+    };
+  }
+  return data.users[name];
+}
+function progressKey(source, mode){ return source + "_" + mode; }
+function getProgress(user, source, mode){
+  const key = progressKey(source, mode);
+  if(!user.progress[key]) user.progress[key] = {passed:[]};
+  return user.progress[key];
+}
+
+/* ================= STATE ================= */
+let currentUser = null;
+let currentSource = null;   // "K".."8" or "custom"
+let currentLevel = null;    // 1-indexed
+let currentMode = null;     // "reading" | "spelling"
+let activeSessionStart = null;
+
+/* ================= SCREENS ================= */
+function showScreen(id){
+  document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  document.getElementById("nav-who").textContent = currentUser ? "Hi, " + currentUser : "";
+}
+
+/* ================= TIME TRACKING ================= */
+function startSession(){ activeSessionStart = Date.now(); }
+function stopAndLogSession(){
+  if(activeSessionStart && currentUser){
+    const data = loadData();
+    const u = ensureUser(data, currentUser);
+    u.timeLog.push({start: activeSessionStart, end: Date.now()});
+    saveData(data);
+  }
+  activeSessionStart = null;
+}
+function computeTimeStats(timeLog){
+  const now = new Date();
+  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const day = now.getDay(); // 0 Sun
+  const startOfWeek = startOfDay - day*86400000;
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  const qMonth = Math.floor(now.getMonth()/3)*3;
+  const startOfQuarter = new Date(now.getFullYear(), qMonth, 1).getTime();
+  const startOfYear = new Date(now.getFullYear(), 0, 1).getTime();
+  const stats = {today:0, week:0, month:0, quarter:0, year:0, allTime:0};
+  (timeLog||[]).forEach(s=>{
+    const dur = Math.max(0, (s.end - s.start))/1000;
+    stats.allTime += dur;
+    if(s.start >= startOfYear) stats.year += dur;
+    if(s.start >= startOfQuarter) stats.quarter += dur;
+    if(s.start >= startOfMonth) stats.month += dur;
+    if(s.start >= startOfWeek) stats.week += dur;
+    if(s.start >= startOfDay) stats.today += dur;
+  });
+  return stats;
+}
+function formatDuration(sec){
+  sec = Math.round(sec);
+  const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = sec%60;
+  if(h>0) return h+"h "+m+"m";
+  if(m>0) return m+"m "+s+"s";
+  return s+"s";
+}
+
+/* ================= WORD DEFINITIONS (dictionaryapi.dev) ================= */
+async function getWordInfo(word, customEntry){
+  if(customEntry && (customEntry.manual || customEntry.definition)){
+    return {definition: customEntry.definition || "No definition added yet.", phonetic: customEntry.phonetic || ""};
+  }
+  const cache = loadDefsCache();
+  const key = word.toLowerCase();
+  if(cache[key]) return cache[key];
+  try{
+    const res = await fetch("https://api.dictionaryapi.dev/api/v2/entries/en/" + encodeURIComponent(key));
+    if(!res.ok) throw new Error("not found");
+    const json = await res.json();
+    const entry = json[0];
+    let phonetic = entry.phonetic || "";
+    if(!phonetic && entry.phonetics){
+      const found = entry.phonetics.find(p=>p.text);
+      if(found) phonetic = found.text;
+    }
+    let definition = "";
+    if(entry.meanings && entry.meanings.length){
+      const m = entry.meanings[0];
+      if(m.definitions && m.definitions.length) definition = m.definitions[0].definition;
+    }
+    const result = {definition: definition || "No definition available.", phonetic: phonetic || ""};
+    cache[key] = result; saveDefsCache(cache);
+    return result;
+  }catch(e){
+    const result = {definition: "Definition not available.", phonetic: ""};
+    cache[key] = result; saveDefsCache(cache);
+    return result;
+  }
+}
+
+/* ================= SPEECH ================= */
+function primeSpeech(){
+  try{
+    window.speechSynthesis.getVoices();
+    const u = new SpeechSynthesisUtterance(" ");
+    u.volume = 0;
+    window.speechSynthesis.speak(u);
+  }catch(e){ /* speech not supported */ }
+}
+function speak(word){
+  try{
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(word);
+    u.rate = 0.85;
+    u.lang = "en-US";
+    window.speechSynthesis.speak(u);
+  }catch(e){ /* speech not supported */ }
+}
+if("speechSynthesis" in window){
+  window.speechSynthesis.getVoices();
+  window.speechSynthesis.onvoiceschanged = () => { window.speechSynthesis.getVoices(); };
+}
+
+/* ================= WORD LIST / LEVEL HELPERS ================= */
+function getSourceWords(source, user){
+  if(source === "custom") return user.customWords.map(w=>w.word);
+  return WORD_LISTS[source] || [];
+}
+function getLevels(words){
+  const levels = [];
+  for(let i=0;i<words.length;i+=10) levels.push(words.slice(i, i+10));
+  return levels;
+}
+function shuffle(arr){
+  const a = arr.slice();
+  for(let i=a.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [a[i],a[j]] = [a[j],a[i]];
+  }
+  return a;
+}
+
+/* ================= NAME SCREEN ================= */
+function renderSavedNames(){
+  const data = loadData();
+  const names = Object.keys(data.users);
+  const block = document.getElementById("saved-names-block");
+  const select = document.getElementById("saved-names-select");
+  select.innerHTML = "";
+  if(names.length){
+    block.style.display = "block";
+    names.forEach(n=>{
+      const opt = document.createElement("option");
+      opt.value = n; opt.textContent = n;
+      select.appendChild(opt);
+    });
+  } else {
+    block.style.display = "none";
+  }
+}
+document.getElementById("name-input").addEventListener("input", e=>{
+  document.getElementById("name-continue-btn").disabled = e.target.value.trim().length === 0;
+});
+document.getElementById("name-continue-btn").onclick = () => {
+  const name = document.getElementById("name-input").value.trim();
+  if(!name) return;
+  const data = loadData();
+  ensureUser(data, name);
+  saveData(data);
+  currentUser = name;
+  document.getElementById("name-input").value = "";
+  goToSource();
+};
+document.getElementById("saved-names-btn").onclick = () => {
+  const name = document.getElementById("saved-names-select").value;
+  if(!name) return;
+  currentUser = name;
+  goToSource();
+};
+
+/* ================= SOURCE SCREEN ================= */
+function goToSource(){
+  const grid = document.getElementById("grade-grid");
+  grid.innerHTML = "";
+  GRADE_ORDER.forEach(g=>{
+    const btn = document.createElement("button");
+    btn.className = "opt-btn";
+    btn.innerHTML = GRADE_LABELS[g] + '<span class="sub">' + WORD_LISTS[g].length + ' words</span>';
+    btn.onclick = () => { currentSource = g; goToLevels(); };
+    grid.appendChild(btn);
+  });
+  showScreen("screen-source");
+}
+document.getElementById("custom-words-btn").onclick = () => {
+  currentSource = "custom";
+  renderCustomWords();
+  showScreen("screen-custom-manage");
+};
+document.getElementById("custom-back-btn").onclick = goToSource;
+
+/* ================= CUSTOM WORDS ================= */
+function renderCustomWords(){
+  const data = loadData();
+  const user = ensureUser(data, currentUser);
+  const wrap = document.getElementById("custom-word-chips");
+  wrap.innerHTML = "";
+  user.customWords.forEach((w, idx)=>{
+    const chip = document.createElement("span");
+    chip.className = "word-chip";
+    chip.innerHTML = '<span>' + escapeHtml(w.word) + '</span>';
+    const del = document.createElement("button");
+    del.textContent = "×";
+    del.onclick = () => {
+      const d2 = loadData();
+      const u2 = ensureUser(d2, currentUser);
+      u2.customWords.splice(idx,1);
+      saveData(d2);
+      renderCustomWords();
+    };
+    chip.appendChild(del);
+    wrap.appendChild(chip);
+  });
+  document.getElementById("custom-continue-btn").disabled = user.customWords.length === 0;
+}
+document.getElementById("custom-word-add-btn").onclick = async () => {
+  const input = document.getElementById("custom-word-input");
+  const word = input.value.trim();
+  if(!word) return;
+  input.value = "";
+  const data = loadData();
+  const user = ensureUser(data, currentUser);
+  const info = await getWordInfo(word);
+  user.customWords.push({word, definition: info.definition, phonetic: info.phonetic, manual: info.definition === "Definition not available."});
+  saveData(data);
+  renderCustomWords();
+};
+document.getElementById("custom-continue-btn").onclick = () => { goToLevels(); };
+
+/* ================= BULK DEFINITION PREFETCH / CACHE ================= */
+let prefetchRunning = false;
+function updatePrefetchStatus(text){
+  const el = document.getElementById("level-prefetch-status");
+  if(el) el.textContent = text;
+}
+async function prefetchDefinitions(words){
+  if(prefetchRunning) return;
+  const cache = loadDefsCache();
+  const missing = words.filter(w => !cache[w.toLowerCase()]);
+  if(missing.length === 0) return;
+  prefetchRunning = true;
+  let done = 0;
+  const total = missing.length;
+  updatePrefetchStatus("Storing definitions for offline use… 0/" + total);
+  let idx = 0;
+  async function worker(){
+    while(idx < missing.length){
+      const word = missing[idx++];
+      await getWordInfo(word);
+      done++;
+      if(done % 3 === 0 || done === total){
+        updatePrefetchStatus("Storing definitions for offline use… " + done + "/" + total);
+      }
+      await new Promise(r=>setTimeout(r, 60));
+    }
+  }
+  const workers = [];
+  for(let i=0;i<4;i++) workers.push(worker());
+  await Promise.all(workers);
+  updatePrefetchStatus("");
+  prefetchRunning = false;
+}
+
+/* ================= LEVEL SCREEN ================= */
+function goToLevels(){
+  const data = loadData();
+  const user = ensureUser(data, currentUser);
+  const words = getSourceWords(currentSource, user);
+  const levels = getLevels(words);
+  const label = currentSource === "custom" ? "My Own Words" : GRADE_LABELS[currentSource];
+  document.getElementById("level-title").textContent = label;
+  document.getElementById("level-subtitle").textContent = levels.length + " level" + (levels.length===1?"":"s") + " · 10 words each";
+
+  const readingProg = getProgress(user, currentSource, "reading");
+  const spellingProg = getProgress(user, currentSource, "spelling");
+  const highestPassed = Math.max(0, ...readingProg.passed, ...spellingProg.passed, 0);
+  const nextUp = Math.min(levels.length, highestPassed + 1);
+
+  const grid = document.getElementById("level-grid");
+  grid.innerHTML = "";
+  if(levels.length === 0){
+    grid.innerHTML = '<div class="empty-state">Add some words first!</div>';
+  }
+  let nextRow = null;
+  levels.forEach((lvlWords, i)=>{
+    const num = i+1;
+    const passedBoth = readingProg.passed.includes(num) && spellingProg.passed.includes(num);
+    const row = document.createElement("div");
+    row.className = "level-row" + (passedBoth ? " done" : (num===nextUp ? " next" : ""));
+    row.innerHTML = '<span>Level ' + num + '</span><span class="lv-status">' +
+      (passedBoth ? "✓ complete" : (num===nextUp ? "up next" : "")) + '</span>';
+    row.onclick = () => { currentLevel = num; goToMode(); };
+    grid.appendChild(row);
+    if(num === nextUp) nextRow = row;
+  });
+  showScreen("screen-level");
+  if(nextRow){
+    setTimeout(()=>{ nextRow.scrollIntoView({block:"center"}); }, 50);
+  }
+  prefetchDefinitions(words);
+}
+document.getElementById("level-back-btn").onclick = () => {
+  if(currentSource === "custom"){ renderCustomWords(); showScreen("screen-custom-manage"); }
+  else goToSource();
+};
+
+/* ================= MODE SCREEN ================= */
+function goToMode(){
+  const label = currentSource === "custom" ? "My Own Words" : GRADE_LABELS[currentSource];
+  document.getElementById("mode-title").textContent = label + " · Level " + currentLevel;
+  document.getElementById("mode-subtitle").textContent = "Same 10 words, either mode";
+  showScreen("screen-mode");
+}
+document.getElementById("mode-back-btn").onclick = goToLevels;
+document.getElementById("mode-reading-btn").onclick = () => { primeSpeech(); currentMode = "reading"; startReading(); };
+document.getElementById("mode-spelling-btn").onclick = () => { primeSpeech(); currentMode = "spelling"; startSpelling(); };
+
+/* ================= READING MODE ================= */
+let readingWords = [], readingIndex = 0;
+function startReading(){
+  const data = loadData();
+  const user = ensureUser(data, currentUser);
+  const words = getSourceWords(currentSource, user);
+  const levels = getLevels(words);
+  readingWords = shuffle(levels[currentLevel-1]);
+  readingIndex = 0;
+  startSession();
+  showScreen("screen-reading");
+  document.getElementById("reading-level-chip").textContent = (currentSource==="custom"?"My Words":GRADE_LABELS[currentSource]) + " · Lvl " + currentLevel;
+  showReadingWord();
+}
+async function showReadingWord(){
+  const word = readingWords[readingIndex];
+  document.getElementById("reading-progress-chip").textContent = "Word " + (readingIndex+1) + " / " + readingWords.length;
+  document.getElementById("reading-word").textContent = word;
+  document.getElementById("reading-phonetic").textContent = "";
+  document.getElementById("reading-definition").textContent = "Loading definition…";
+  document.getElementById("reading-hint").textContent = "Read it out loud…";
+
+  const data = loadData();
+  const user = ensureUser(data, currentUser);
+  const customEntry = currentSource === "custom" ? user.customWords.find(w=>w.word===word) : null;
+  const info = await getWordInfo(word, customEntry);
+  document.getElementById("reading-phonetic").textContent = info.phonetic || "";
+  document.getElementById("reading-definition").textContent = info.definition;
+
+  setTimeout(()=>{
+    speak(word);
+    document.getElementById("reading-hint").textContent = "Tap Next when ready →";
+    showNextButton();
+  }, 1500);
+}
+function showNextButton(){
+  let btn = document.getElementById("reading-next-btn");
+  if(!btn){
+    btn = document.createElement("button");
+    btn.id = "reading-next-btn";
+    btn.className = "btn citrine";
+    btn.style.marginTop = "18px";
+    btn.textContent = "Next Word →";
+    document.querySelector("#screen-reading .play-card").appendChild(btn);
+    btn.onclick = advanceReading;
+  }
+  btn.style.display = "block";
+}
+function advanceReading(){
+  const btn = document.getElementById("reading-next-btn");
+  if(btn) btn.style.display = "none";
+  const data = loadData();
+  const user = ensureUser(data, currentUser);
+  user.stats.reading.wordsShown++;
+  saveData(data);
+  readingIndex++;
+  if(readingIndex >= readingWords.length){ finishReading(); }
+  else showReadingWord();
+}
+document.getElementById("reading-speak-btn").onclick = () => speak(readingWords[readingIndex]);
+function finishReading(){
+  stopAndLogSession();
+  const data = loadData();
+  const user = ensureUser(data, currentUser);
+  const prog = getProgress(user, currentSource, "reading");
+  if(!prog.passed.includes(currentLevel)) prog.passed.push(currentLevel);
+  saveData(data);
+  document.getElementById("results-title").textContent = "Great reading! 📖";
+  document.getElementById("results-subtitle").textContent = "You read all " + readingWords.length + " words in Level " + currentLevel + ".";
+  showResults();
+}
+
+/* ================= SPELLING MODE ================= */
+let spellWords = [], spellIndex = 0, spellCurrentWord = "", spellPos = 0, spellCorrectCount = 0, spellPerfect = true, spellWordHadMistake = false, spellLocked = false;
+function startSpelling(){
+  const data = loadData();
+  const user = ensureUser(data, currentUser);
+  const words = getSourceWords(currentSource, user);
+  const levels = getLevels(words);
+  spellWords = shuffle(levels[currentLevel-1]);
+  spellIndex = 0; spellCorrectCount = 0; spellPerfect = true;
+  startSession();
+  showScreen("screen-spelling");
+  document.getElementById("spelling-correct-chip").textContent = "✓ 0";
+  showSpellWord();
+}
+function showSpellWord(){
+  spellCurrentWord = spellWords[spellIndex];
+  spellPos = 0;
+  spellWordHadMistake = false;
+  spellLocked = false;
+  document.getElementById("spelling-progress-chip").textContent = "Word " + (spellIndex+1) + " / " + spellWords.length;
+  renderBoxes();
+  speak(spellCurrentWord);
+  const input = document.getElementById("spell-hidden-input");
+  input.value = "";
+  input.focus();
+
+  document.getElementById("spelling-phonetic").textContent = "";
+  document.getElementById("spelling-definition").textContent = "Loading definition…";
+  loadSpellingWordInfo(spellCurrentWord);
+}
+async function loadSpellingWordInfo(word){
+  const data = loadData();
+  const user = ensureUser(data, currentUser);
+  const customEntry = currentSource === "custom" ? user.customWords.find(w=>w.word===word) : null;
+  const info = await getWordInfo(word, customEntry);
+  // guard against the word having already advanced while this was loading
+  if(spellCurrentWord !== word) return;
+  document.getElementById("spelling-phonetic").textContent = info.phonetic || "";
+  document.getElementById("spelling-definition").textContent = info.definition;
+}
+function renderBoxes(){
+  const wrap = document.getElementById("spelling-boxes");
+  wrap.innerHTML = "";
+  for(let i=0;i<spellCurrentWord.length;i++){
+    const box = document.createElement("div");
+    box.className = "letter-box";
+    if(i < spellPos){
+      box.classList.add("correct");
+      box.textContent = spellCurrentWord[i].toUpperCase();
+    }
+    wrap.appendChild(box);
+  }
+}
+document.getElementById("spelling-speak-btn").onclick = () => speak(spellCurrentWord);
+document.getElementById("spelling-restart-btn").onclick = () => {
+  spellIndex = 0; spellCorrectCount = 0; spellPerfect = true;
+  document.getElementById("spelling-correct-chip").textContent = "✓ 0";
+  showSpellWord();
+};
+document.getElementById("spell-hidden-input").addEventListener("input", (e)=>{
+  const val = e.target.value;
+  e.target.value = "";
+  if(!val || spellLocked) return;
+  if(spellPos >= spellCurrentWord.length) return;
+  const typed = val[val.length-1].toLowerCase();
+  if(!/[a-z]/.test(typed)) return;
+  const target = spellCurrentWord[spellPos].toLowerCase();
+  const boxes = document.querySelectorAll("#spelling-boxes .letter-box");
+  if(typed === target){
+    boxes[spellPos].classList.add("correct");
+    boxes[spellPos].textContent = spellCurrentWord[spellPos].toUpperCase();
+    spellPos++;
+    if(spellPos >= spellCurrentWord.length){
+      if(!spellWordHadMistake) spellCorrectCount++;
+      document.getElementById("spelling-correct-chip").textContent = "✓ " + spellCorrectCount;
+      spellLocked = true;
+      setTimeout(advanceSpelling, 600);
+    }
+  } else {
+    spellWordHadMistake = true;
+    spellPerfect = false;
+    boxes[spellPos].classList.add("wrong");
+    setTimeout(()=>{ boxes[spellPos].classList.remove("wrong"); }, 300);
+  }
+});
+// keep focus on hidden input while on spelling screen
+document.getElementById("screen-spelling").addEventListener("click", ()=>{
+  document.getElementById("spell-hidden-input").focus();
+});
+function advanceSpelling(){
+  spellIndex++;
+  const data = loadData();
+  const user = ensureUser(data, currentUser);
+  user.stats.spelling.wordsTotal++;
+  saveData(data);
+  if(spellIndex >= spellWords.length){ finishSpelling(); }
+  else showSpellWord();
+}
+function finishSpelling(){
+  stopAndLogSession();
+  const data = loadData();
+  const user = ensureUser(data, currentUser);
+  user.stats.spelling.wordsCorrect += spellCorrectCount;
+  const prog = getProgress(user, currentSource, "spelling");
+  const passedNow = spellPerfect;
+  if(passedNow && !prog.passed.includes(currentLevel)) prog.passed.push(currentLevel);
+  saveData(data);
+  document.getElementById("results-title").textContent = passedNow ? "Perfect! Level complete 🎉" : "Nice try! 🔤";
+  document.getElementById("results-subtitle").textContent = spellCorrectCount + " / " + spellWords.length + " spelled correctly on the first try." +
+    (passedNow ? "" : " Get all 10 right on the first try to complete this level.");
+  showResults();
+}
+
+/* ================= RESULTS ================= */
+function showResults(){
+  showScreen("screen-results");
+  const otherMode = currentMode === "reading" ? "spelling" : "reading";
+  document.getElementById("results-switchmode-btn").textContent =
+    "Switch to " + (otherMode === "reading" ? "Reading" : "Spelling") + " Mode";
+
+  const data = loadData();
+  const user = ensureUser(data, currentUser);
+  const words = getSourceWords(currentSource, user);
+  const levels = getLevels(words);
+  const nextBtn = document.getElementById("results-nextlevel-btn");
+  if(currentLevel < levels.length){
+    nextBtn.style.display = "block";
+    nextBtn.textContent = "Next Level (" + (currentLevel+1) + ") →";
+  } else {
+    nextBtn.style.display = "none";
+  }
+
+  const actions = document.getElementById("results-actions");
+  actions.classList.add("locked");
+  setTimeout(()=>actions.classList.remove("locked"), 3000);
+}
+document.getElementById("results-again-btn").onclick = () => {
+  primeSpeech();
+  if(currentMode === "reading") startReading(); else startSpelling();
+};
+document.getElementById("results-nextlevel-btn").onclick = () => {
+  const data = loadData();
+  const user = ensureUser(data, currentUser);
+  const words = getSourceWords(currentSource, user);
+  const levels = getLevels(words);
+  if(currentLevel < levels.length){
+    currentLevel++;
+    goToMode();
+  }
+};
+document.getElementById("results-switchmode-btn").onclick = () => {
+  primeSpeech();
+  currentMode = currentMode === "reading" ? "spelling" : "reading";
+  if(currentMode === "reading") startReading(); else startSpelling();
+};
+document.getElementById("results-levels-btn").onclick = goToLevels;
+document.getElementById("results-newplayer-btn").onclick = switchPlayer;
+
+/* ================= NAV / SWITCH ================= */
+function switchPlayer(){
+  currentUser = null;
+  renderSavedNames();
+  showScreen("screen-name");
+}
+document.getElementById("nav-switch").onclick = switchPlayer;
+document.getElementById("nav-history").onclick = () => { if(currentUser) renderHistory(); showScreen("screen-history"); };
+document.getElementById("history-back-btn").onclick = () => {
+  if(currentUser) goToLevels(); else showScreen("screen-name");
+};
+
+/* ================= HISTORY ================= */
+function renderHistory(){
+  const data = loadData();
+  const names = Object.keys(data.users);
+  const select = document.getElementById("history-player-select");
+  select.innerHTML = "";
+  names.forEach(n=>{
+    const opt = document.createElement("option");
+    opt.value = n; opt.textContent = n;
+    select.appendChild(opt);
+  });
+  const preselect = (currentUser && names.includes(currentUser)) ? currentUser : names[0];
+  if(preselect) select.value = preselect;
+  renderHistoryDetail(preselect);
+  select.onchange = (e)=>renderHistoryDetail(e.target.value);
+}
+function renderHistoryDetail(name){
+  const detail = document.getElementById("history-detail");
+  if(!name){ detail.innerHTML = '<div class="empty-state">No players yet.</div>'; return; }
+  const data = loadData();
+  const user = ensureUser(data, name);
+  const ts = computeTimeStats(user.timeLog);
+  let html = '<div class="user-card">';
+  html += '<div style="padding:14px 20px 4px; font-weight:800; color:var(--plum); font-size:12px; text-transform:uppercase; letter-spacing:0.03em;">⏱ Time Spent</div>';
+  [["Today","today"],["This Week","week"],["This Month","month"],["This Quarter","quarter"],["This Year","year"],["All Time","allTime"]].forEach(([label,key])=>{
+    html += '<div class="session-row"><span class="nums">'+label+'</span><span>'+formatDuration(ts[key])+'</span></div>';
+  });
+  html += '<div style="padding:14px 20px 4px; font-weight:800; color:var(--plum); font-size:12px; text-transform:uppercase; letter-spacing:0.03em;">📊 Stats</div>';
+  html += '<div class="session-row"><span class="nums">Words read</span><span>'+user.stats.reading.wordsShown+'</span></div>';
+  html += '<div class="session-row"><span class="nums">Words spelled correctly</span><span>'+user.stats.spelling.wordsCorrect+' / '+user.stats.spelling.wordsTotal+'</span></div>';
+  html += '<div style="padding:14px 20px 4px; font-weight:800; color:var(--plum); font-size:12px; text-transform:uppercase; letter-spacing:0.03em;">🏆 Progress</div>';
+  GRADE_ORDER.concat(["custom"]).forEach(src=>{
+    const words = getSourceWords(src, user);
+    if(!words.length) return;
+    const levels = getLevels(words);
+    const rProg = getProgress(user, src, "reading");
+    const sProg = getProgress(user, src, "spelling");
+    if(rProg.passed.length === 0 && sProg.passed.length === 0) return;
+    const label = src === "custom" ? "My Own Words" : GRADE_LABELS[src];
+    html += '<div class="session-row"><span class="nums">'+label+' — Reading</span><span>'+rProg.passed.length+' / '+levels.length+' levels</span></div>';
+    html += '<div class="session-row"><span class="nums">'+label+' — Spelling</span><span>'+sProg.passed.length+' / '+levels.length+' levels</span></div>';
+  });
+  html += '</div>';
+  detail.innerHTML = html;
+}
+
+/* ================= UTIL ================= */
+function escapeHtml(str){
+  const div = document.createElement("div");
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+/* ================= INIT ================= */
+renderSavedNames();
+showScreen("screen-name");
+</script>
+</body>
+</html>

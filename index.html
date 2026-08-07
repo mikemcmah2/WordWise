@@ -78,6 +78,7 @@
   .level-row.done .lv-status{color:var(--green-dark);}
   .level-row.next{background:var(--citrine); box-shadow:inset 0 0 0 2px var(--citrine-dark);}
   .level-row.next .lv-status{color:var(--plum-dark);}
+  .level-row.locked{opacity:0.45; cursor:not-allowed;}
   .opt-btn{background:#f2eef8; border:2px solid transparent; border-radius:14px; padding:16px 8px; font-size:16px;
     font-weight:700; color:var(--plum); text-align:center;}
   .opt-btn .sub{display:block; font-size:11px; font-weight:700; color:var(--muted); margin-top:4px; text-transform:uppercase;}
@@ -305,6 +306,17 @@ function loadDefsCache(){
 }
 function saveDefsCache(c){ localStorage.setItem(DEFS_KEY, JSON.stringify(c)); }
 
+// Single shared in-memory cache — avoids concurrent read/modify/write races
+// that were silently dropping entries when multiple words were fetched at once.
+let defsCacheMem = null;
+function getDefsCache(){
+  if(!defsCacheMem) defsCacheMem = loadDefsCache();
+  return defsCacheMem;
+}
+function persistDefsCache(){
+  if(defsCacheMem) saveDefsCache(defsCacheMem);
+}
+
 function ensureUser(data, name){
   if(!data.users[name]){
     data.users[name] = {
@@ -382,7 +394,7 @@ async function getWordInfo(word, customEntry){
   if(customEntry && (customEntry.manual || customEntry.definition)){
     return {definition: customEntry.definition || "No definition added yet.", phonetic: customEntry.phonetic || ""};
   }
-  const cache = loadDefsCache();
+  const cache = getDefsCache();
   const key = word.toLowerCase();
   if(cache[key]) return cache[key];
   try{
@@ -401,11 +413,11 @@ async function getWordInfo(word, customEntry){
       if(m.definitions && m.definitions.length) definition = m.definitions[0].definition;
     }
     const result = {definition: definition || "No definition available.", phonetic: phonetic || ""};
-    cache[key] = result; saveDefsCache(cache);
+    cache[key] = result; persistDefsCache();
     return result;
   }catch(e){
     const result = {definition: "Definition not available.", phonetic: ""};
-    cache[key] = result; saveDefsCache(cache);
+    cache[key] = result; persistDefsCache();
     return result;
   }
 }
@@ -556,7 +568,7 @@ function updatePrefetchStatus(text){
 }
 async function prefetchDefinitions(words){
   if(prefetchRunning) return;
-  const cache = loadDefsCache();
+  const cache = getDefsCache();
   const missing = words.filter(w => !cache[w.toLowerCase()]);
   if(missing.length === 0) return;
   prefetchRunning = true;
@@ -583,6 +595,13 @@ async function prefetchDefinitions(words){
 }
 
 /* ================= LEVEL SCREEN ================= */
+function getUnlockFrontier(spellingProg, maxLevels){
+  if(maxLevels <= 0) return 0;
+  let f = 1;
+  while(f < maxLevels && spellingProg.passed.includes(f)) f++;
+  return f;
+}
+
 function goToLevels(){
   const data = loadData();
   const user = ensureUser(data, currentUser);
@@ -592,10 +611,8 @@ function goToLevels(){
   document.getElementById("level-title").textContent = label;
   document.getElementById("level-subtitle").textContent = levels.length + " level" + (levels.length===1?"":"s") + " · 10 words each";
 
-  const readingProg = getProgress(user, currentSource, "reading");
   const spellingProg = getProgress(user, currentSource, "spelling");
-  const highestPassed = Math.max(0, ...readingProg.passed, ...spellingProg.passed, 0);
-  const nextUp = Math.min(levels.length, highestPassed + 1);
+  const frontier = getUnlockFrontier(spellingProg, levels.length);
 
   const grid = document.getElementById("level-grid");
   grid.innerHTML = "";
@@ -605,14 +622,18 @@ function goToLevels(){
   let nextRow = null;
   levels.forEach((lvlWords, i)=>{
     const num = i+1;
-    const passedBoth = readingProg.passed.includes(num) && spellingProg.passed.includes(num);
+    const passed = spellingProg.passed.includes(num);
+    const locked = num > frontier;
+    const isNext = (num === frontier && !passed);
     const row = document.createElement("div");
-    row.className = "level-row" + (passedBoth ? " done" : (num===nextUp ? " next" : ""));
-    row.innerHTML = '<span>Level ' + num + '</span><span class="lv-status">' +
-      (passedBoth ? "✓ complete" : (num===nextUp ? "up next" : "")) + '</span>';
-    row.onclick = () => { currentLevel = num; goToMode(); };
+    row.className = "level-row" + (passed ? " done" : (isNext ? " next" : "")) + (locked ? " locked" : "");
+    const statusText = passed ? "✓ complete" : (locked ? "🔒 locked" : (isNext ? "up next" : ""));
+    row.innerHTML = '<span>Level ' + num + '</span><span class="lv-status">' + statusText + '</span>';
+    if(!locked){
+      row.onclick = () => { currentLevel = num; goToMode(); };
+    }
     grid.appendChild(row);
-    if(num === nextUp) nextRow = row;
+    if(num === frontier) nextRow = row;
   });
   showScreen("screen-level");
   if(nextRow){
@@ -832,8 +853,10 @@ function showResults(){
   const user = ensureUser(data, currentUser);
   const words = getSourceWords(currentSource, user);
   const levels = getLevels(words);
+  const spellingProg = getProgress(user, currentSource, "spelling");
+  const frontier = getUnlockFrontier(spellingProg, levels.length);
   const nextBtn = document.getElementById("results-nextlevel-btn");
-  if(currentLevel < levels.length){
+  if(currentLevel < levels.length && currentLevel + 1 <= frontier){
     nextBtn.style.display = "block";
     nextBtn.textContent = "Next Level (" + (currentLevel+1) + ") →";
   } else {
@@ -853,7 +876,9 @@ document.getElementById("results-nextlevel-btn").onclick = () => {
   const user = ensureUser(data, currentUser);
   const words = getSourceWords(currentSource, user);
   const levels = getLevels(words);
-  if(currentLevel < levels.length){
+  const spellingProg = getProgress(user, currentSource, "spelling");
+  const frontier = getUnlockFrontier(spellingProg, levels.length);
+  if(currentLevel < levels.length && currentLevel + 1 <= frontier){
     currentLevel++;
     goToMode();
   }

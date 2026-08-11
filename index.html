@@ -116,6 +116,9 @@
   .letter-box.wrong{background:var(--red); border-color:var(--red-dark); color:#fff; animation:shake .3s;}
   @keyframes shake{0%,100%{transform:translateX(0);} 25%{transform:translateX(-4px);} 75%{transform:translateX(4px);}}
   #spell-hidden-input{position:absolute; opacity:0; height:0; width:0; pointer-events:none;}
+  .word-timer{font-size:34px; font-weight:800; color:var(--plum-light); margin-top:10px; font-family:'Fredoka',sans-serif;}
+  .word-timer.urgent{color:var(--red); animation:pulse .5s infinite;}
+  @keyframes pulse{0%,100%{transform:scale(1);} 50%{transform:scale(1.15);}}
 
   .result-actions.locked button{opacity:0.5; pointer-events:none;}
   .best-pin{background:#f2eef8; border-radius:12px; padding:10px 14px; font-weight:800; color:var(--plum); font-size:14px; margin-bottom:10px;}
@@ -230,12 +233,13 @@
 <div class="screen" id="screen-spelling">
   <div class="wrap" id="play-wrap-spell">
     <div class="status-row">
-      <div class="status-chip" id="spelling-progress-chip">Word 1 / 10</div>
-      <div class="status-chip" id="spelling-correct-chip">✓ 0</div>
+      <div class="status-chip" id="spelling-progress-chip">🔥 0 / 10 in a row</div>
+      <div class="status-chip" id="spelling-correct-chip">⏱ 10:00</div>
     </div>
     <div class="play-card">
       <button class="speaker-btn" id="spelling-speak-btn">🔊</button>
-      <div class="hint" style="margin-top:10px;">Type the word, then press Enter</div>
+      <div class="word-timer" id="spelling-word-timer">6</div>
+      <div class="hint" style="margin-top:2px;">Type the word, then press Enter</div>
       <div class="boxes-row" id="spelling-boxes"></div>
       <button class="btn citrine" id="spelling-enter-btn" style="max-width:200px; margin-top:14px;" disabled>Enter ⏎</button>
       <div class="phonetic" id="spelling-phonetic" style="margin-top:10px;"></div>
@@ -294,7 +298,8 @@ const GRADE_ORDER = ["K","1","2","3","4","5","6","7","8"];
 
 /* ================= STORAGE ================= */
 const DATA_KEY = "wordwise_data_v1";
-const DEFS_KEY = "wordwise_worddefs_v1";
+const DEFS_KEY = "wordwise_worddefs_v2_mw";
+const MW_API_KEY = "3f0e9a32-3356-40fa-8e73-e61beabb2618";
 
 function loadData(){
   try{ return JSON.parse(localStorage.getItem(DATA_KEY)) || {users:{}}; }
@@ -345,6 +350,7 @@ let activeSessionStart = null;
 
 /* ================= SCREENS ================= */
 function showScreen(id){
+  if(id !== "screen-spelling" && typeof stopSpellingTimers === "function") stopSpellingTimers();
   document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
   document.getElementById(id).classList.add("active");
   document.getElementById("nav-who").textContent = currentUser ? "Hi, " + currentUser : "";
@@ -397,16 +403,31 @@ function maskWordInDefinition(word, text){
   const re = new RegExp("\\b" + escaped + "(s|es|ed|ing|ly)?\\b", "gi");
   return text.replace(re, "this word");
 }
-async function getWordInfo(word, customEntry){
-  if(customEntry && (customEntry.manual || customEntry.definition)){
-    return {definition: customEntry.definition || "No definition added yet.", phonetic: customEntry.phonetic || ""};
-  }
-  const cache = getDefsCache();
-  const key = word.toLowerCase();
-  if(cache[key]) return cache[key];
+async function fetchFromMerriamWebster(word){
   try{
-    const res = await fetch("https://api.dictionaryapi.dev/api/v2/entries/en/" + encodeURIComponent(key));
-    if(!res.ok) throw new Error("not found");
+    const res = await fetch("https://www.dictionaryapi.com/api/v3/references/sd3/json/" + encodeURIComponent(word) + "?key=" + MW_API_KEY);
+    if(!res.ok) return null;
+    const json = await res.json();
+    if(!Array.isArray(json) || json.length === 0 || typeof json[0] === "string") return null; // no match / spelling suggestions only
+    const lower = word.toLowerCase();
+    const entry = json.find(e => e && e.meta && (
+      (e.meta.id && e.meta.id.split(":")[0].toLowerCase() === lower) ||
+      (e.meta.stems && e.meta.stems.some(s => s.toLowerCase() === lower))
+    )) || json[0];
+    if(!entry || !entry.shortdef || entry.shortdef.length === 0) return null;
+    let phonetic = "";
+    if(entry.hwi && entry.hwi.prs && entry.hwi.prs.length && entry.hwi.prs[0].mw){
+      phonetic = entry.hwi.prs[0].mw;
+    }
+    return {definition: entry.shortdef[0], phonetic};
+  }catch(e){
+    return null;
+  }
+}
+async function fetchFromFreeDictionary(word){
+  try{
+    const res = await fetch("https://api.dictionaryapi.dev/api/v2/entries/en/" + encodeURIComponent(word));
+    if(!res.ok) return null;
     const json = await res.json();
     const entry = json[0];
     let phonetic = entry.phonetic || "";
@@ -419,14 +440,27 @@ async function getWordInfo(word, customEntry){
       const m = entry.meanings[0];
       if(m.definitions && m.definitions.length) definition = m.definitions[0].definition;
     }
-    const result = {definition: definition || "No definition available.", phonetic: phonetic || ""};
-    cache[key] = result; persistDefsCache();
-    return result;
+    if(!definition) return null;
+    return {definition, phonetic};
   }catch(e){
-    const result = {definition: "Definition not available.", phonetic: ""};
-    cache[key] = result; persistDefsCache();
-    return result;
+    return null;
   }
+}
+async function getWordInfo(word, customEntry){
+  if(customEntry && (customEntry.manual || customEntry.definition)){
+    return {definition: customEntry.definition || "No definition added yet.", phonetic: customEntry.phonetic || ""};
+  }
+  const cache = getDefsCache();
+  const key = word.toLowerCase();
+  if(cache[key]) return cache[key];
+
+  let result = await fetchFromMerriamWebster(key);
+  if(!result) result = await fetchFromFreeDictionary(key);
+  if(!result) result = {definition: "Definition not available.", phonetic: ""};
+
+  cache[key] = result;
+  persistDefsCache();
+  return result;
 }
 
 /* ================= SPEECH ================= */
@@ -646,7 +680,6 @@ function goToLevels(){
   if(nextRow){
     setTimeout(()=>{ nextRow.scrollIntoView({block:"center"}); }, 50);
   }
-  prefetchDefinitions(words);
 }
 document.getElementById("level-back-btn").onclick = () => {
   if(currentSource === "custom"){ renderCustomWords(); showScreen("screen-custom-manage"); }
@@ -659,6 +692,12 @@ function goToMode(){
   document.getElementById("mode-title").textContent = label + " · Level " + currentLevel;
   document.getElementById("mode-subtitle").textContent = "Same 10 words, either mode";
   showScreen("screen-mode");
+
+  const data = loadData();
+  const user = ensureUser(data, currentUser);
+  const words = getSourceWords(currentSource, user);
+  const levels = getLevels(words);
+  if(levels[currentLevel-1]) prefetchDefinitions(levels[currentLevel-1]);
 }
 document.getElementById("mode-back-btn").onclick = goToLevels;
 document.getElementById("mode-reading-btn").onclick = () => { primeSpeech(); currentMode = "reading"; startReading(); };
@@ -737,24 +776,70 @@ function finishReading(){
 }
 
 /* ================= SPELLING MODE ================= */
-let spellWords = [], spellIndex = 0, spellCurrentWord = "", spellCorrectCount = 0, spellPerfect = true, spellWordHadMistake = false, spellLocked = false;
+const SPELL_WORD_SECONDS = 6;
+const SPELL_SESSION_SECONDS = 600;
+const WRONG_ATTEMPT_MS = 2000;
+const CORRECT_REVEAL_MS = 3000;
+const CORRECT_FLASH_MS = 900;
+
+let spellLevelWords = [];
+let spellQueue = [];
+let spellCurrentWord = "";
+let spellStreak = 0;
+let spellLocked = false;
+let spellWordTimeLeft = SPELL_WORD_SECONDS;
+let spellSessionTimeLeft = SPELL_SESSION_SECONDS;
+let spellWordTimerInterval = null;
+let spellSessionTimerInterval = null;
+
 function startSpelling(){
   const data = loadData();
   const user = ensureUser(data, currentUser);
   const words = getSourceWords(currentSource, user);
   const levels = getLevels(words);
-  spellWords = shuffle(levels[currentLevel-1]);
-  spellIndex = 0; spellCorrectCount = 0; spellPerfect = true;
+  spellLevelWords = levels[currentLevel-1].slice();
+  spellQueue = shuffle(spellLevelWords);
+  spellStreak = 0;
+  spellSessionTimeLeft = SPELL_SESSION_SECONDS;
   startSession();
   showScreen("screen-spelling");
-  document.getElementById("spelling-correct-chip").textContent = "✓ 0";
+  updateStreakChip();
+  updateSessionTimerChip();
+  startSessionTimer();
   showSpellWord();
 }
+function updateStreakChip(){
+  document.getElementById("spelling-progress-chip").textContent = "🔥 " + spellStreak + " / 10 in a row";
+}
+function updateSessionTimerChip(){
+  const m = Math.floor(spellSessionTimeLeft/60);
+  const s = spellSessionTimeLeft%60;
+  document.getElementById("spelling-correct-chip").textContent = "⏱ " + m + ":" + String(s).padStart(2,"0");
+}
+function startSessionTimer(){
+  clearInterval(spellSessionTimerInterval);
+  spellSessionTimerInterval = setInterval(()=>{
+    spellSessionTimeLeft--;
+    updateSessionTimerChip();
+    if(spellSessionTimeLeft <= 0){
+      clearInterval(spellSessionTimerInterval);
+      clearWordTimer();
+      endSpellingSession("⏰ Time's up! You got " + spellStreak + " in a row that round — try again!");
+    }
+  }, 1000);
+}
+function stopSpellingTimers(){
+  clearInterval(spellSessionTimerInterval);
+  spellSessionTimerInterval = null;
+  clearWordTimer();
+}
+function nextQueueWord(){
+  if(spellQueue.length === 0) spellQueue = shuffle(spellLevelWords);
+  return spellQueue.shift();
+}
 function showSpellWord(){
-  spellCurrentWord = spellWords[spellIndex];
-  spellWordHadMistake = false;
+  spellCurrentWord = nextQueueWord();
   spellLocked = false;
-  document.getElementById("spelling-progress-chip").textContent = "Word " + (spellIndex+1) + " / " + spellWords.length;
   const input = document.getElementById("spell-hidden-input");
   input.value = "";
   input.maxLength = spellCurrentWord.length;
@@ -766,16 +851,39 @@ function showSpellWord(){
   document.getElementById("spelling-phonetic").textContent = "";
   document.getElementById("spelling-definition").textContent = "Loading definition…";
   loadSpellingWordInfo(spellCurrentWord);
+
+  startWordTimer();
 }
 async function loadSpellingWordInfo(word){
   const data = loadData();
   const user = ensureUser(data, currentUser);
   const customEntry = currentSource === "custom" ? user.customWords.find(w=>w.word===word) : null;
   const info = await getWordInfo(word, customEntry);
-  // guard against the word having already advanced while this was loading
   if(spellCurrentWord !== word) return;
   document.getElementById("spelling-phonetic").textContent = info.phonetic || "";
   document.getElementById("spelling-definition").textContent = maskWordInDefinition(word, info.definition);
+}
+function startWordTimer(){
+  clearWordTimer();
+  spellWordTimeLeft = SPELL_WORD_SECONDS;
+  updateWordTimerDisplay();
+  spellWordTimerInterval = setInterval(()=>{
+    spellWordTimeLeft--;
+    updateWordTimerDisplay();
+    if(spellWordTimeLeft <= 0){
+      clearWordTimer();
+      handleTimeout();
+    }
+  }, 1000);
+}
+function clearWordTimer(){
+  if(spellWordTimerInterval){ clearInterval(spellWordTimerInterval); spellWordTimerInterval = null; }
+}
+function updateWordTimerDisplay(){
+  const el = document.getElementById("spelling-word-timer");
+  if(!el) return;
+  el.textContent = Math.max(spellWordTimeLeft, 0);
+  el.classList.toggle("urgent", spellWordTimeLeft <= 2);
 }
 function renderTypingBoxes(){
   const wrap = document.getElementById("spelling-boxes");
@@ -808,12 +916,15 @@ function renderResultBoxes(attempt, showCorrectAnswer){
 }
 document.getElementById("spelling-speak-btn").onclick = () => speak(spellCurrentWord);
 document.getElementById("spelling-restart-btn").onclick = () => {
-  spellIndex = 0; spellCorrectCount = 0; spellPerfect = true;
-  document.getElementById("spelling-correct-chip").textContent = "✓ 0";
+  spellQueue = shuffle(spellLevelWords);
+  spellStreak = 0;
+  spellSessionTimeLeft = SPELL_SESSION_SECONDS;
+  updateStreakChip();
+  updateSessionTimerChip();
+  startSessionTimer();
   showSpellWord();
 };
 document.getElementById("spell-hidden-input").addEventListener("input", (e)=>{
-  // strip anything that isn't a letter
   e.target.value = e.target.value.replace(/[^a-zA-Z]/g, "");
   renderTypingBoxes();
   document.getElementById("spelling-enter-btn").disabled = e.target.value.length !== spellCurrentWord.length;
@@ -825,7 +936,6 @@ document.getElementById("spell-hidden-input").addEventListener("keydown", (e)=>{
   }
 });
 document.getElementById("spelling-enter-btn").onclick = evaluateSpelling;
-// keep focus on hidden input while on spelling screen
 document.getElementById("screen-spelling").addEventListener("click", ()=>{
   document.getElementById("spell-hidden-input").focus();
 });
@@ -834,48 +944,70 @@ function evaluateSpelling(){
   const input = document.getElementById("spell-hidden-input");
   const typed = input.value;
   if(typed.length !== spellCurrentWord.length) return;
+  clearWordTimer();
+  finishWordAttempt(typed);
+}
+function handleTimeout(){
+  if(spellLocked) return;
+  finishWordAttempt(null);
+}
+function finishWordAttempt(typed){
   spellLocked = true;
-  const allCorrect = typed.toLowerCase() === spellCurrentWord.toLowerCase();
-  spellWordHadMistake = !allCorrect;
   document.getElementById("spelling-enter-btn").disabled = true;
 
-  if(allCorrect){
-    spellCorrectCount++;
-    document.getElementById("spelling-correct-chip").textContent = "✓ " + spellCorrectCount;
-    renderResultBoxes(typed, true);
-    setTimeout(advanceSpelling, 1000);
-  } else {
-    spellPerfect = false;
-    renderResultBoxes(typed, false);
-    setTimeout(()=>{
-      renderResultBoxes(typed, true);
-      setTimeout(advanceSpelling, 2000);
-    }, 1000);
-  }
-}
-function advanceSpelling(){
-  spellIndex++;
   const data = loadData();
   const user = ensureUser(data, currentUser);
   user.stats.spelling.wordsTotal++;
-  saveData(data);
-  if(spellIndex >= spellWords.length){ finishSpelling(); }
-  else showSpellWord();
+
+  const allCorrect = typed !== null && typed.toLowerCase() === spellCurrentWord.toLowerCase();
+
+  if(allCorrect){
+    spellStreak++;
+    user.stats.spelling.wordsCorrect++;
+    saveData(data);
+    updateStreakChip();
+    renderResultBoxes(typed, true);
+    if(spellStreak >= 10){
+      setTimeout(completeLevel, CORRECT_FLASH_MS);
+    } else {
+      setTimeout(showSpellWord, CORRECT_FLASH_MS);
+    }
+  } else {
+    spellStreak = 0;
+    saveData(data);
+    updateStreakChip();
+    if(typed === null){
+      renderResultBoxes("", true);
+      setTimeout(showSpellWord, CORRECT_REVEAL_MS);
+    } else {
+      renderResultBoxes(typed, false);
+      setTimeout(()=>{
+        renderResultBoxes(typed, true);
+        setTimeout(showSpellWord, CORRECT_REVEAL_MS);
+      }, WRONG_ATTEMPT_MS);
+    }
+  }
 }
-function finishSpelling(){
+function completeLevel(){
+  stopSpellingTimers();
   stopAndLogSession();
   const data = loadData();
   const user = ensureUser(data, currentUser);
-  user.stats.spelling.wordsCorrect += spellCorrectCount;
   const prog = getProgress(user, currentSource, "spelling");
-  const passedNow = spellPerfect;
-  if(passedNow && !prog.passed.includes(currentLevel)) prog.passed.push(currentLevel);
+  if(!prog.passed.includes(currentLevel)) prog.passed.push(currentLevel);
   saveData(data);
-  document.getElementById("results-title").textContent = passedNow ? "Perfect! Level complete 🎉" : "Nice try! 🔤";
-  document.getElementById("results-subtitle").textContent = spellCorrectCount + " / " + spellWords.length + " spelled correctly." +
-    (passedNow ? "" : " Get all 10 right to complete this level.");
+  document.getElementById("results-title").textContent = "Perfect! Level complete 🎉";
+  document.getElementById("results-subtitle").textContent = "10 words spelled correctly in a row!";
   showResults();
 }
+function endSpellingSession(message){
+  stopSpellingTimers();
+  stopAndLogSession();
+  document.getElementById("results-title").textContent = "Time's up! 🔤";
+  document.getElementById("results-subtitle").textContent = message;
+  showResults();
+}
+
 
 /* ================= RESULTS ================= */
 function showResults(){

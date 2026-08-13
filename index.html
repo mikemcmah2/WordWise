@@ -93,6 +93,19 @@
     padding:8px 14px; font-weight:700; color:var(--plum); font-size:14px; margin:4px;}
   .word-chip button{background:none; border:none; color:var(--red); font-weight:900; font-size:15px; line-height:1;}
   .chip-wrap{display:flex; flex-wrap:wrap; margin:10px 0 18px; min-height:20px;}
+  .word-list{margin:10px 0 18px; border-radius:14px; background:#f8f6fc; overflow:hidden;}
+  .cw-row{padding:12px 16px; border-bottom:1px solid #ece7f4;}
+  .cw-row:last-child{border-bottom:none;}
+  .cw-top{display:flex; justify-content:space-between; align-items:center;}
+  .cw-word{font-weight:800; color:var(--plum); font-size:16px;}
+  .cw-actions{display:flex; gap:12px; align-items:center;}
+  .cw-actions button{background:none; border:none; font-weight:700; font-size:13px; cursor:pointer;}
+  .cw-edit-btn{color:var(--plum-light);}
+  .cw-del-btn{color:var(--red);}
+  .cw-def{font-size:13px; color:var(--muted); font-weight:600; margin-top:4px;}
+  .cw-def.missing{color:var(--red-dark); font-style:italic;}
+  .cw-edit-form{margin-top:8px;}
+  .cw-edit-form input{margin-bottom:8px;}
 
   /* ---- gameplay ---- */
   #play-wrap{max-width:640px; width:100%; padding:12px 12px 40px;}
@@ -179,7 +192,7 @@
       <p class="subtitle">Add words to build your own list</p>
       <input type="text" id="custom-word-input" placeholder="Type a word, then Add">
       <button class="btn citrine" id="custom-word-add-btn">Add Word</button>
-      <div class="chip-wrap" id="custom-word-chips"></div>
+      <div class="word-list" id="custom-word-chips"></div>
       <button class="btn" id="custom-continue-btn">Continue to Levels</button>
       <button class="btn ghost" id="custom-back-btn">Back</button>
     </div>
@@ -238,7 +251,7 @@
     </div>
     <div class="play-card">
       <button class="speaker-btn" id="spelling-speak-btn">🔊</button>
-      <div class="word-timer" id="spelling-word-timer">10</div>
+      <div class="word-timer" id="spelling-word-timer">–</div>
       <div class="hint" style="margin-top:2px;">Type the word, then press Enter</div>
       <div class="boxes-row" id="spelling-boxes"></div>
       <button class="btn citrine" id="spelling-enter-btn" style="max-width:200px; margin-top:14px;" disabled>Enter ⏎</button>
@@ -570,20 +583,71 @@ function renderCustomWords(){
   const wrap = document.getElementById("custom-word-chips");
   wrap.innerHTML = "";
   user.customWords.forEach((w, idx)=>{
-    const chip = document.createElement("span");
-    chip.className = "word-chip";
-    chip.innerHTML = '<span>' + escapeHtml(w.word) + '</span>';
-    const del = document.createElement("button");
-    del.textContent = "×";
-    del.onclick = () => {
+    const row = document.createElement("div");
+    row.className = "cw-row";
+
+    const hasDef = w.definition && w.definition !== "Definition not available." && w.definition !== "No definition added yet.";
+
+    const top = document.createElement("div");
+    top.className = "cw-top";
+    const wordSpan = document.createElement("span");
+    wordSpan.className = "cw-word";
+    wordSpan.textContent = w.word;
+    const actions = document.createElement("div");
+    actions.className = "cw-actions";
+    const editBtn = document.createElement("button");
+    editBtn.className = "cw-edit-btn";
+    editBtn.textContent = hasDef ? "Edit" : "Add definition";
+    const delBtn = document.createElement("button");
+    delBtn.className = "cw-del-btn";
+    delBtn.textContent = "Delete";
+    actions.appendChild(editBtn);
+    actions.appendChild(delBtn);
+    top.appendChild(wordSpan);
+    top.appendChild(actions);
+    row.appendChild(top);
+
+    const defLine = document.createElement("div");
+    defLine.className = "cw-def" + (hasDef ? "" : " missing");
+    defLine.textContent = hasDef ? w.definition : "No definition found — tap \"Add definition\"";
+    row.appendChild(defLine);
+
+    const editForm = document.createElement("div");
+    editForm.className = "cw-edit-form";
+    editForm.style.display = "none";
+    const defInput = document.createElement("input");
+    defInput.type = "text";
+    defInput.placeholder = "Type a simple definition";
+    defInput.value = hasDef ? w.definition : "";
+    const saveBtn = document.createElement("button");
+    saveBtn.className = "btn citrine small";
+    saveBtn.textContent = "Save";
+    editForm.appendChild(defInput);
+    editForm.appendChild(saveBtn);
+    row.appendChild(editForm);
+
+    editBtn.onclick = () => {
+      editForm.style.display = editForm.style.display === "none" ? "block" : "none";
+      if(editForm.style.display === "block") defInput.focus();
+    };
+    saveBtn.onclick = () => {
+      const val = defInput.value.trim();
+      const d2 = loadData();
+      const u2 = ensureUser(d2, currentUser);
+      u2.customWords[idx].definition = val || "No definition added yet.";
+      u2.customWords[idx].manual = true;
+      saveData(d2);
+      renderCustomWords();
+    };
+    delBtn.onclick = () => {
       const d2 = loadData();
       const u2 = ensureUser(d2, currentUser);
       u2.customWords.splice(idx,1);
       saveData(d2);
       renderCustomWords();
     };
-    chip.appendChild(del);
-    wrap.appendChild(chip);
+
+    wrap.appendChild(row);
   });
   document.getElementById("custom-continue-btn").disabled = user.customWords.length === 0;
 }
@@ -776,7 +840,7 @@ function finishReading(){
 }
 
 /* ================= SPELLING MODE ================= */
-const SPELL_WORD_SECONDS = 10;
+const SPELL_SECONDS_PER_LETTER = 5;
 const SPELL_SESSION_SECONDS = 600;
 const WRONG_ATTEMPT_MS = 2000;
 const CORRECT_REVEAL_MS = 3000;
@@ -865,7 +929,7 @@ async function loadSpellingWordInfo(word){
 }
 function startWordTimer(){
   clearWordTimer();
-  spellWordTimeLeft = SPELL_WORD_SECONDS;
+  spellWordTimeLeft = spellCurrentWord.length * SPELL_SECONDS_PER_LETTER;
   updateWordTimerDisplay();
   spellWordTimerInterval = setInterval(()=>{
     spellWordTimeLeft--;

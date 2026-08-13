@@ -168,6 +168,7 @@
         <select id="saved-names-select"></select>
         <button class="btn ghost" id="saved-names-btn" style="margin-top:12px;">Continue as selected</button>
       </div>
+      <p id="version-stamp" style="text-align:center; color:#c9c2d6; font-size:11px; font-weight:700; margin-top:22px;"></p>
     </div>
   </div>
 </div>
@@ -293,6 +294,7 @@
 </div>
 
 <script>
+const APP_VERSION = "2026-08-13.3-fix";
 window.addEventListener("error", function(e){
   try{
     let banner = document.getElementById("debug-error-banner");
@@ -879,7 +881,7 @@ let spellQueue = [];
 let spellCurrentWord = "";
 let spellStreak = 0;
 let spellLocked = false;
-let spellWordTimeLeft = SPELL_WORD_SECONDS;
+let spellWordTimeLeft = 0;
 let spellSessionTimeLeft = SPELL_SESSION_SECONDS;
 let spellWordTimerInterval = null;
 let spellSessionTimerInterval = null;
@@ -1216,6 +1218,8 @@ function escapeHtml(str){
 }
 
 /* ================= INIT ================= */
+const vs = document.getElementById("version-stamp");
+if(vs) vs.textContent = "v" + APP_VERSION;
 renderSavedNames();
 showScreen("screen-name");
 </script>

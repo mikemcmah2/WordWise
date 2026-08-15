@@ -133,6 +133,22 @@
   .word-timer.urgent{color:var(--red); animation:pulse .5s infinite;}
   @keyframes pulse{0%,100%{transform:scale(1);} 50%{transform:scale(1.15);}}
 
+  .vocab-bar{display:flex; gap:4px; margin:0 4px 14px;}
+  .vocab-seg{flex:1; height:10px; border-radius:6px; background:#e0dbe8; transition:background .2s ease;}
+  .vocab-seg.red{background:var(--red);}
+  .vocab-seg.yellow{background:#E8B93F;}
+  .vocab-seg.green{background:var(--green);}
+  .vocab-rate-row{display:flex; flex-direction:column; gap:10px; width:100%; margin-top:18px;}
+  .vocab-rate-btn{color:#fff; font-size:15px;}
+  .vocab-rate-btn.red{background:var(--red);}
+  .vocab-rate-btn.yellow{background:#E8B93F; color:var(--plum-dark);}
+  .vocab-rate-btn.green{background:var(--green);}
+  .mode-badges{display:flex; gap:5px; margin-top:4px;}
+  .mode-badge{width:20px; height:20px; border-radius:50%; font-size:10px; font-weight:800;
+    display:flex; align-items:center; justify-content:center; background:#e0dbe8; color:#a89bbf;}
+  .mode-badge.done{background:var(--green); color:#fff;}
+  .mode-check{color:var(--green-dark); font-weight:800; margin-left:6px;}
+
   .result-actions.locked button{opacity:0.5; pointer-events:none;}
   .best-pin{background:#f2eef8; border-radius:12px; padding:10px 14px; font-weight:800; color:var(--plum); font-size:14px; margin-bottom:10px;}
   .session-row{display:flex; justify-content:space-between; padding:9px 0; border-bottom:1px solid #f0ecf5; font-size:14px; font-weight:700; color:var(--ink);}
@@ -220,6 +236,7 @@
       <h2 class="title-lg" style="font-size:26px;" id="mode-title">Choose a Mode</h2>
       <p class="subtitle" id="mode-subtitle"></p>
       <button class="btn citrine" id="mode-reading-btn">📖 Reading Mode</button>
+      <button class="btn citrine" id="mode-vocab-btn">🧠 Vocabulary Mode</button>
       <button class="btn citrine" id="mode-spelling-btn">🔤 Spelling Mode</button>
       <button class="btn ghost" id="mode-back-btn">Back to Levels</button>
     </div>
@@ -240,6 +257,34 @@
       <button class="speaker-btn" id="reading-speak-btn">🔊</button>
       <div class="hint" id="reading-hint">Read it out loud…</div>
     </div>
+  </div>
+</div>
+
+<!-- VOCABULARY GAMEPLAY -->
+<div class="screen" id="screen-vocab">
+  <div class="wrap" id="play-wrap-vocab">
+    <div class="vocab-bar" id="vocab-progress-bar"></div>
+    <div class="status-row">
+      <div class="status-chip" id="vocab-progress-chip">0 / 10 known cold</div>
+      <div class="status-chip" id="vocab-level-chip"></div>
+    </div>
+    <div class="play-card">
+      <div class="big-word" id="vocab-word">word</div>
+      <button class="speaker-btn" id="vocab-speak-btn">🔊</button>
+      <div id="vocab-reveal-wrap" style="margin-top:18px; width:100%;">
+        <button class="btn citrine" id="vocab-reveal-btn">Reveal Definition</button>
+      </div>
+      <div id="vocab-info-wrap" style="display:none; width:100%;">
+        <div class="phonetic" id="vocab-phonetic"></div>
+        <div class="definition" id="vocab-definition"></div>
+        <div class="vocab-rate-row">
+          <button class="btn vocab-rate-btn red" id="vocab-rate-red">🔴 Still Learning</button>
+          <button class="btn vocab-rate-btn yellow" id="vocab-rate-yellow">🟡 Getting There</button>
+          <button class="btn vocab-rate-btn green" id="vocab-rate-green">🟢 Know It Cold</button>
+        </div>
+      </div>
+    </div>
+    <button class="btn ghost" id="vocab-restart-btn" style="margin-top:16px; max-width:200px;">Restart Level</button>
   </div>
 </div>
 
@@ -273,7 +318,7 @@
       <div class="result-actions" id="results-actions">
         <button class="btn citrine" id="results-again-btn">Play Again</button>
         <button class="btn citrine" id="results-nextlevel-btn">Next Level →</button>
-        <button class="btn" id="results-switchmode-btn">Switch to Spelling Mode</button>
+        <button class="btn" id="results-switchmode-btn">Choose Another Mode</button>
         <button class="btn ghost" id="results-levels-btn">Back to Levels</button>
         <button class="btn ghost" id="results-newplayer-btn">New Player</button>
       </div>
@@ -294,7 +339,7 @@
 </div>
 
 <script>
-const APP_VERSION = "2026-08-13.3-fix";
+const APP_VERSION = "2026-08-14.1-vocab";
 window.addEventListener("error", function(e){
   try{
     let banner = document.getElementById("debug-error-banner");
@@ -410,6 +455,46 @@ function stopAndLogSession(){
   }
   activeSessionStart = null;
 }
+
+/* ================= PAUSE ON BACKGROUND ================= */
+let sessionWasPausedForBackground = false;
+let wordTimerWasPaused = false;
+let sessionTimerWasPaused = false;
+document.addEventListener("visibilitychange", () => {
+  if(document.hidden){
+    // pause overall time-spent tracking
+    if(activeSessionStart){
+      stopAndLogSession();
+      sessionWasPausedForBackground = true;
+    }
+    // pause spelling timers (values are preserved, just the intervals stop)
+    if(typeof spellWordTimerInterval !== "undefined" && spellWordTimerInterval){
+      clearInterval(spellWordTimerInterval);
+      spellWordTimerInterval = null;
+      wordTimerWasPaused = true;
+    }
+    if(typeof spellSessionTimerInterval !== "undefined" && spellSessionTimerInterval){
+      clearInterval(spellSessionTimerInterval);
+      spellSessionTimerInterval = null;
+      sessionTimerWasPaused = true;
+    }
+  } else {
+    if(sessionWasPausedForBackground && currentUser){
+      startSession();
+      sessionWasPausedForBackground = false;
+    }
+    const onSpellingScreen = document.getElementById("screen-spelling") &&
+      document.getElementById("screen-spelling").classList.contains("active");
+    if(onSpellingScreen && wordTimerWasPaused){
+      wordTimerWasPaused = false;
+      startWordTimerInterval();
+    }
+    if(onSpellingScreen && sessionTimerWasPaused){
+      sessionTimerWasPaused = false;
+      startSessionTimerInterval();
+    }
+  }
+});
 function computeTimeStats(timeLog){
   const now = new Date();
   const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -730,10 +815,16 @@ async function prefetchDefinitions(words){
 }
 
 /* ================= LEVEL SCREEN ================= */
-function getUnlockFrontier(spellingProg, maxLevels){
+function isLevelFullyComplete(user, source, levelNum){
+  const readingProg = getProgress(user, source, "reading");
+  const vocabProg = getProgress(user, source, "vocab");
+  const spellingProg = getProgress(user, source, "spelling");
+  return readingProg.passed.includes(levelNum) && vocabProg.passed.includes(levelNum) && spellingProg.passed.includes(levelNum);
+}
+function getUnlockFrontier(user, source, maxLevels){
   if(maxLevels <= 0) return 0;
   let f = 1;
-  while(f < maxLevels && spellingProg.passed.includes(f)) f++;
+  while(f < maxLevels && isLevelFullyComplete(user, source, f)) f++;
   return f;
 }
 
@@ -746,8 +837,10 @@ function goToLevels(){
   document.getElementById("level-title").textContent = label;
   document.getElementById("level-subtitle").textContent = levels.length + " level" + (levels.length===1?"":"s") + " · 10 words each";
 
+  const readingProg = getProgress(user, currentSource, "reading");
+  const vocabProg = getProgress(user, currentSource, "vocab");
   const spellingProg = getProgress(user, currentSource, "spelling");
-  const frontier = getUnlockFrontier(spellingProg, levels.length);
+  const frontier = getUnlockFrontier(user, currentSource, levels.length);
 
   const grid = document.getElementById("level-grid");
   grid.innerHTML = "";
@@ -757,13 +850,23 @@ function goToLevels(){
   let nextRow = null;
   levels.forEach((lvlWords, i)=>{
     const num = i+1;
-    const passed = spellingProg.passed.includes(num);
+    const rDone = readingProg.passed.includes(num);
+    const vDone = vocabProg.passed.includes(num);
+    const sDone = spellingProg.passed.includes(num);
+    const passed = rDone && vDone && sDone;
     const locked = num > frontier;
     const isNext = (num === frontier && !passed);
     const row = document.createElement("div");
     row.className = "level-row" + (passed ? " done" : (isNext ? " next" : "")) + (locked ? " locked" : "");
     const statusText = passed ? "✓ complete" : (locked ? "🔒 locked" : (isNext ? "up next" : ""));
-    row.innerHTML = '<span>Level ' + num + '</span><span class="lv-status">' + statusText + '</span>';
+    row.innerHTML =
+      '<div><span>Level ' + num + '</span>' +
+      '<div class="mode-badges">' +
+        '<span class="mode-badge' + (rDone?' done':'') + '" title="Reading">R</span>' +
+        '<span class="mode-badge' + (vDone?' done':'') + '" title="Vocabulary">V</span>' +
+        '<span class="mode-badge' + (sDone?' done':'') + '" title="Spelling">S</span>' +
+      '</div></div>' +
+      '<span class="lv-status">' + statusText + '</span>';
     if(!locked){
       row.onclick = () => { currentLevel = num; goToMode(); };
     }
@@ -784,7 +887,7 @@ document.getElementById("level-back-btn").onclick = () => {
 function goToMode(){
   const label = currentSource === "custom" ? "My Own Words" : GRADE_LABELS[currentSource];
   document.getElementById("mode-title").textContent = label + " · Level " + currentLevel;
-  document.getElementById("mode-subtitle").textContent = "Same 10 words, either mode";
+  document.getElementById("mode-subtitle").textContent = "Complete all three to unlock the next level";
   showScreen("screen-mode");
 
   const data = loadData();
@@ -792,9 +895,17 @@ function goToMode(){
   const words = getSourceWords(currentSource, user);
   const levels = getLevels(words);
   if(levels[currentLevel-1]) prefetchDefinitions(levels[currentLevel-1]);
+
+  const readingDone = getProgress(user, currentSource, "reading").passed.includes(currentLevel);
+  const vocabDone = getProgress(user, currentSource, "vocab").passed.includes(currentLevel);
+  const spellingDone = getProgress(user, currentSource, "spelling").passed.includes(currentLevel);
+  document.getElementById("mode-reading-btn").innerHTML = "📖 Reading Mode" + (readingDone ? '<span class="mode-check">✓</span>' : "");
+  document.getElementById("mode-vocab-btn").innerHTML = "🧠 Vocabulary Mode" + (vocabDone ? '<span class="mode-check">✓</span>' : "");
+  document.getElementById("mode-spelling-btn").innerHTML = "🔤 Spelling Mode" + (spellingDone ? '<span class="mode-check">✓</span>' : "");
 }
 document.getElementById("mode-back-btn").onclick = goToLevels;
 document.getElementById("mode-reading-btn").onclick = () => { primeSpeech(); currentMode = "reading"; startReading(); };
+document.getElementById("mode-vocab-btn").onclick = () => { primeSpeech(); currentMode = "vocab"; startVocab(); };
 document.getElementById("mode-spelling-btn").onclick = () => { primeSpeech(); currentMode = "spelling"; startSpelling(); };
 
 /* ================= READING MODE ================= */
@@ -869,6 +980,110 @@ function finishReading(){
   showResults();
 }
 
+/* ================= VOCABULARY MODE ================= */
+const VOCAB_WEIGHTS = {red:5, yellow:3, green:1};
+let vocabLevelWords = [];
+let vocabStatus = {};
+let vocabCurrentWord = "";
+
+function startVocab(){
+  const data = loadData();
+  const user = ensureUser(data, currentUser);
+  const words = getSourceWords(currentSource, user);
+  const levels = getLevels(words);
+  vocabLevelWords = levels[currentLevel-1].slice();
+  vocabStatus = {};
+  vocabLevelWords.forEach(w => { vocabStatus[w] = "red"; });
+  startSession();
+  showScreen("screen-vocab");
+  document.getElementById("vocab-level-chip").textContent = (currentSource==="custom"?"My Words":GRADE_LABELS[currentSource]) + " · Lvl " + currentLevel;
+  renderVocabBar();
+  updateVocabChip();
+  showVocabWord();
+}
+function renderVocabBar(){
+  const bar = document.getElementById("vocab-progress-bar");
+  bar.innerHTML = "";
+  vocabLevelWords.forEach(w=>{
+    const seg = document.createElement("div");
+    seg.className = "vocab-seg " + vocabStatus[w];
+    bar.appendChild(seg);
+  });
+}
+function updateVocabChip(){
+  const greenCount = vocabLevelWords.filter(w => vocabStatus[w] === "green").length;
+  document.getElementById("vocab-progress-chip").textContent = greenCount + " / " + vocabLevelWords.length + " known cold";
+}
+function pickNextVocabWord(){
+  const pool = vocabLevelWords.length > 1 ? vocabLevelWords.filter(w => w !== vocabCurrentWord) : vocabLevelWords;
+  let totalWeight = 0;
+  const weighted = pool.map(w => {
+    const wt = VOCAB_WEIGHTS[vocabStatus[w]];
+    totalWeight += wt;
+    return {word: w, weight: wt};
+  });
+  let r = Math.random() * totalWeight;
+  for(const item of weighted){
+    if(r < item.weight) return item.word;
+    r -= item.weight;
+  }
+  return weighted[weighted.length-1].word;
+}
+function showVocabWord(){
+  vocabCurrentWord = pickNextVocabWord();
+  document.getElementById("vocab-word").textContent = vocabCurrentWord;
+  document.getElementById("vocab-reveal-wrap").style.display = "block";
+  document.getElementById("vocab-info-wrap").style.display = "none";
+  document.getElementById("vocab-phonetic").textContent = "";
+  document.getElementById("vocab-definition").textContent = "";
+  speak(vocabCurrentWord);
+}
+document.getElementById("vocab-speak-btn").onclick = () => speak(vocabCurrentWord);
+document.getElementById("vocab-reveal-btn").onclick = async () => {
+  document.getElementById("vocab-reveal-wrap").style.display = "none";
+  document.getElementById("vocab-info-wrap").style.display = "block";
+  document.getElementById("vocab-definition").textContent = "Loading definition…";
+  const data = loadData();
+  const user = ensureUser(data, currentUser);
+  const customEntry = currentSource === "custom" ? user.customWords.find(w=>w.word===vocabCurrentWord) : null;
+  const info = await getWordInfo(vocabCurrentWord, customEntry);
+  if(vocabCurrentWord !== document.getElementById("vocab-word").textContent) return;
+  document.getElementById("vocab-phonetic").textContent = info.phonetic || "";
+  document.getElementById("vocab-definition").textContent = info.definition;
+};
+function rateVocabWord(color){
+  vocabStatus[vocabCurrentWord] = color;
+  renderVocabBar();
+  updateVocabChip();
+  const allGreen = vocabLevelWords.every(w => vocabStatus[w] === "green");
+  if(allGreen){
+    completeVocabLevel();
+  } else {
+    showVocabWord();
+  }
+}
+document.getElementById("vocab-rate-red").onclick = () => rateVocabWord("red");
+document.getElementById("vocab-rate-yellow").onclick = () => rateVocabWord("yellow");
+document.getElementById("vocab-rate-green").onclick = () => rateVocabWord("green");
+document.getElementById("vocab-restart-btn").onclick = () => {
+  vocabStatus = {};
+  vocabLevelWords.forEach(w => { vocabStatus[w] = "red"; });
+  renderVocabBar();
+  updateVocabChip();
+  showVocabWord();
+};
+function completeVocabLevel(){
+  stopAndLogSession();
+  const data = loadData();
+  const user = ensureUser(data, currentUser);
+  const prog = getProgress(user, currentSource, "vocab");
+  if(!prog.passed.includes(currentLevel)) prog.passed.push(currentLevel);
+  saveData(data);
+  document.getElementById("results-title").textContent = "All Green! 🧠";
+  document.getElementById("results-subtitle").textContent = "Every word in this level is known cold!";
+  showResults();
+}
+
 /* ================= SPELLING MODE ================= */
 const SPELL_SECONDS_PER_LETTER = 5;
 const SPELL_SESSION_SECONDS = 600;
@@ -910,7 +1125,7 @@ function updateSessionTimerChip(){
   const s = spellSessionTimeLeft%60;
   document.getElementById("spelling-correct-chip").textContent = "⏱ " + m + ":" + String(s).padStart(2,"0");
 }
-function startSessionTimer(){
+function startSessionTimerInterval(){
   clearInterval(spellSessionTimerInterval);
   spellSessionTimerInterval = setInterval(()=>{
     spellSessionTimeLeft--;
@@ -921,6 +1136,9 @@ function startSessionTimer(){
       endSpellingSession("⏰ Time's up! You got " + spellStreak + " in a row that round — try again!");
     }
   }, 1000);
+}
+function startSessionTimer(){
+  startSessionTimerInterval();
 }
 function stopSpellingTimers(){
   clearInterval(spellSessionTimerInterval);
@@ -957,10 +1175,8 @@ async function loadSpellingWordInfo(word){
   document.getElementById("spelling-phonetic").textContent = info.phonetic || "";
   document.getElementById("spelling-definition").textContent = maskWordInDefinition(word, info.definition);
 }
-function startWordTimer(){
+function startWordTimerInterval(){
   clearWordTimer();
-  spellWordTimeLeft = spellCurrentWord.length * SPELL_SECONDS_PER_LETTER;
-  updateWordTimerDisplay();
   spellWordTimerInterval = setInterval(()=>{
     spellWordTimeLeft--;
     updateWordTimerDisplay();
@@ -969,6 +1185,11 @@ function startWordTimer(){
       handleTimeout();
     }
   }, 1000);
+}
+function startWordTimer(){
+  spellWordTimeLeft = spellCurrentWord.length * SPELL_SECONDS_PER_LETTER;
+  updateWordTimerDisplay();
+  startWordTimerInterval();
 }
 function clearWordTimer(){
   if(spellWordTimerInterval){ clearInterval(spellWordTimerInterval); spellWordTimerInterval = null; }
@@ -1068,6 +1289,7 @@ function finishWordAttempt(typed){
     }
   } else {
     spellStreak = 0;
+    spellQueue = shuffle(spellLevelWords); // fresh pass — no repeats can sneak into a winning streak
     saveData(data);
     updateStreakChip();
     if(typed === null){
@@ -1106,16 +1328,12 @@ function endSpellingSession(message){
 /* ================= RESULTS ================= */
 function showResults(){
   showScreen("screen-results");
-  const otherMode = currentMode === "reading" ? "spelling" : "reading";
-  document.getElementById("results-switchmode-btn").textContent =
-    "Switch to " + (otherMode === "reading" ? "Reading" : "Spelling") + " Mode";
 
   const data = loadData();
   const user = ensureUser(data, currentUser);
   const words = getSourceWords(currentSource, user);
   const levels = getLevels(words);
-  const spellingProg = getProgress(user, currentSource, "spelling");
-  const frontier = getUnlockFrontier(spellingProg, levels.length);
+  const frontier = getUnlockFrontier(user, currentSource, levels.length);
   const nextBtn = document.getElementById("results-nextlevel-btn");
   if(currentLevel < levels.length && currentLevel + 1 <= frontier){
     nextBtn.style.display = "block";
@@ -1128,27 +1346,27 @@ function showResults(){
   actions.classList.add("locked");
   setTimeout(()=>actions.classList.remove("locked"), 3000);
 }
+function startCurrentMode(){
+  if(currentMode === "reading") startReading();
+  else if(currentMode === "vocab") startVocab();
+  else startSpelling();
+}
 document.getElementById("results-again-btn").onclick = () => {
   primeSpeech();
-  if(currentMode === "reading") startReading(); else startSpelling();
+  startCurrentMode();
 };
 document.getElementById("results-nextlevel-btn").onclick = () => {
   const data = loadData();
   const user = ensureUser(data, currentUser);
   const words = getSourceWords(currentSource, user);
   const levels = getLevels(words);
-  const spellingProg = getProgress(user, currentSource, "spelling");
-  const frontier = getUnlockFrontier(spellingProg, levels.length);
+  const frontier = getUnlockFrontier(user, currentSource, levels.length);
   if(currentLevel < levels.length && currentLevel + 1 <= frontier){
     currentLevel++;
     goToMode();
   }
 };
-document.getElementById("results-switchmode-btn").onclick = () => {
-  primeSpeech();
-  currentMode = currentMode === "reading" ? "spelling" : "reading";
-  if(currentMode === "reading") startReading(); else startSpelling();
-};
+document.getElementById("results-switchmode-btn").onclick = goToMode;
 document.getElementById("results-levels-btn").onclick = goToLevels;
 document.getElementById("results-newplayer-btn").onclick = switchPlayer;
 
